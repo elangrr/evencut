@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Cake } from "@/components/cake.tsx";
 import { ExplorerLink } from "@/components/explorer-link.tsx";
 import { Action, Problem, Waiting } from "@/components/task-ui.tsx";
@@ -13,24 +13,9 @@ import type { Signer } from "@/lib/stellar/signer.ts";
 import { Actions } from "./actions.tsx";
 
 export function AccountView({ contract, wasmHash }: { contract: string; wasmHash: string }) {
-  const [signer, setSigner] = useState<Signer | null>(null);
+  const { signer, otherNetwork, connecting } = useWallet();
   const me = signer?.address ?? null;
-  const [state, setState] = useState<AccountState | null>(null);
-  const reading = useTask(async () => {
-    const { readAccount } = await import("@/lib/evencut/read.ts");
-    setState(await readAccount(contract, wasmHash, me));
-  });
-  const connecting = useTask(async () => {
-    const [{ connect }, { readAccount }] = await Promise.all([
-      import("@/lib/stellar/wallet.ts"),
-      import("@/lib/evencut/read.ts"),
-    ]);
-    const person = await connect();
-    setState(await readAccount(contract, wasmHash, person.address));
-    setSigner(person);
-  });
-  const refresh = reading.run;
-  useEffect(refresh, [refresh]);
+  const { state, reading, refresh } = useAccount(contract, wasmHash, me);
 
   if (!state) {
     return (
@@ -44,6 +29,7 @@ export function AccountView({ contract, wasmHash }: { contract: string; wasmHash
   const { info, currency } = state;
   const { symbol } = currency;
   const name = (address: string) => nameOf(address, info, me);
+  const canConnect = !me && !otherNetwork;
   return (
     <>
       <h1 className="text-4xl sm:text-5xl">{headline(info, name)}</h1>
@@ -64,23 +50,86 @@ export function AccountView({ contract, wasmHash }: { contract: string; wasmHash
           {money(info.paid)} has been set aside.
         </p>
       )}
+      <p role="status">{walletLine(info, me, otherNetwork)}</p>
       <div className="flex flex-wrap gap-3">
-        {!me && (
-          <Action task={connecting} busy="Waiting for Freighter">
-            Connect Freighter
+        {canConnect && (
+          <Action task={connecting} busy="Waiting for Varial">
+            Connect Varial
           </Action>
         )}
         <button type="button" className="button is-quiet" onClick={refresh}>
           {reading.status === "working" ? "Reading" : "Refresh"}
         </button>
       </div>
-      <Problem task={connecting} />
+      {canConnect && <Problem task={connecting} />}
       <Problem task={reading} />
-      {signer && state.mine && (
-        <Actions contract={contract} signer={signer} state={state} mine={state.mine} name={name} changed={refresh} />
+      {signer && state.mine?.address === me && (
+        <Actions key={me} contract={contract} signer={signer} state={state} mine={state.mine} name={name} changed={refresh} />
       )}
     </>
   );
+}
+
+/** The wallet selected in Varial. The page follows it, so switching there is enough. */
+function useWallet() {
+  const [signer, setSigner] = useState<Signer | null>(null);
+  const [otherNetwork, setOtherNetwork] = useState(false);
+  const connecting = useTask(async () => {
+    const { connect } = await import("@/lib/stellar/wallet.ts");
+    setSigner(await connect());
+  });
+  useEffect(() => {
+    let left = false;
+    let stop = () => {};
+    void import("@/lib/stellar/wallet.ts").then(({ follow }) => {
+      if (left) return;
+      stop = follow((selected, elsewhere) => {
+        setSigner(selected);
+        setOtherNetwork(elsewhere);
+      });
+    });
+    return () => {
+      left = true;
+      stop();
+    };
+  }, []);
+  return { signer, otherNetwork, connecting };
+}
+
+/** The account as this person sees it. It is read again when they change, and whenever `refresh` is called. */
+function useAccount(contract: string, wasmHash: string, me: string | null) {
+  const [state, setState] = useState<AccountState | null>(null);
+  const person = useRef(me);
+  person.current = me;
+  const asked = useRef(0);
+  const reading = useTask(async () => {
+    const { readAccount } = await import("@/lib/evencut/read.ts");
+    // Somebody may switch wallets or finish a payment while this reads. Then the answer is out of date.
+    for (let current = -1; current !== asked.current; ) {
+      current = asked.current;
+      const answer = await readAccount(contract, wasmHash, person.current);
+      if (current === asked.current) setState(answer);
+    }
+  });
+  const { run } = reading;
+  const refresh = useCallback(() => {
+    asked.current += 1;
+    run();
+  }, [run]);
+  useEffect(refresh, [refresh, me]);
+  return { state, reading, refresh };
+}
+
+function walletLine(info: Info, me: string | null, otherNetwork: boolean): string {
+  if (otherNetwork) return "Varial is on another network. Switch it to Test Net and this page will notice.";
+  if (!me) {
+    return "To act on this account, connect Varial (formerly Freighter). It asks once for each wallet, then this page follows the one you select.";
+  }
+  const follows = "Switch wallets in Varial and this page follows.";
+  if (me !== info.founder && me !== info.partner) {
+    return `You're using ${short(me)}, which isn't one of the two partners' wallets. ${follows}`;
+  }
+  return `You're using ${me === info.founder ? "the founder's" : "the other partner's"} wallet, ${short(me)}. ${follows}`;
 }
 
 /** What a partner should know before joining. Anyone can read it without a wallet. */

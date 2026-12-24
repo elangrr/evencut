@@ -68,8 +68,8 @@ export function NewAccount({ wasmHash }: { wasmHash: string }) {
         Money paid in before your partner joins becomes shared when they join. Until then, only you can take it back.
       </p>
       <div>
-        <Action task={opening} busy="Waiting for Freighter and the network">
-          Open the account with Freighter
+        <Action task={opening} busy="Waiting for Varial and the network">
+          Open the account with Varial
         </Action>
       </div>
       <Problem task={opening} />

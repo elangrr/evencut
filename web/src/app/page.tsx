@@ -194,7 +194,7 @@ export default function Home() {
             ))}
           </div>
           <p className="mt-4">
-            Do you have the Freighter wallet and a testnet account?{" "}
+            Do you have the Varial wallet (formerly Freighter) and a testnet account?{" "}
             <Link href="/new" className="font-bold underline">
               Open a shared account of your own
             </Link>

@@ -5,7 +5,7 @@ Next.js (App Router, TypeScript) in `web/`, hosted on Vercel at https://evencut.
 ## Pages
 - `/` what EvenCut is, in plain words, with one main button: play the demo.
 - `/demo` the guided demo. The visitor is Ben.
-- `/new` and `/a/[contract]` real mode with the Freighter wallet: open an account, join, propose and approve payments, offer, pledge, answer, claim, withdraw. It is kept separate from the demo.
+- `/new` and `/a/[contract]` real mode with the Varial wallet (formerly Freighter): open an account, join, propose and approve payments, offer, pledge, answer, claim, withdraw. The account page follows the wallet selected in Varial. It is kept separate from the demo.
 
 ## The demo story
 Nothing to install. Test dollars, clearly labelled as having no value.

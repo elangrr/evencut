@@ -40,7 +40,7 @@ Rules: [docs/CONTRACT.md](docs/CONTRACT.md). Contract code hash: `cf292430ae4b15
 
 - 48 contract tests, including rule tests and attempts to cheat.
 - At least 1,000,000 random actions, checked against a simple separate model after every action.
-- 54 tests for the site.
+- 59 tests for the site.
 - 100 full demo runs on the live site, 50 for each path, with no failures. Buying took 45 seconds (median) and selling 30.
 - A security review by a separate AI model that tried to steal or freeze money. What it found was fixed, or is listed as a limit in docs/CONTRACT.md. It was not a professional audit.
 - On testnet, a full [buyout](https://stellar.expert/explorer/testnet/tx/0c9345e1ae29473fdd4024394f41cceb2b5600712d8eac066069c3c180e00eee) and an [offer nobody answered](https://stellar.expert/explorer/testnet/tx/5489934a98c425a7e371352e869b40faaa97284ef93e8095486a38078c5b6736), which ended as a sale after the deadline.

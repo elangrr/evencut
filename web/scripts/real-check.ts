@@ -1,5 +1,5 @@
 // Runs real mode on testnet with the same functions /new and /a/[contract] use.
-// The one difference from the pages is that plain keys sign in place of Freighter.
+// The one difference from the pages is that plain keys sign in place of Varial.
 import { Keypair, nativeToScVal, Operation, xdr } from "@stellar/stellar-sdk/base";
 import { State } from "../src/lib/evencut/abi.ts";
 import { actOn } from "../src/lib/evencut/act.ts";

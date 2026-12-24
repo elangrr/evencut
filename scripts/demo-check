@@ -2,7 +2,7 @@
 # Play the whole demo on testnet through the site's own server routes.
 #   scripts/demo-check                       50 runs, buying with the backer
 #   scripts/demo-check --path sell           50 runs, selling
-#   scripts/demo-check --real                real mode once, with plain keys in place of Freighter
+#   scripts/demo-check --real                real mode once, with plain keys in place of Varial
 #   scripts/demo-check --url https://...     against a deployed site (after --real too)
 # Exits with an error if any run fails. Retries the product makes are counted, not hidden.
 set -euo pipefail

@@ -1,7 +1,7 @@
 import { type Keypair, type Transaction, TransactionBuilder } from "@stellar/stellar-sdk/base";
 import { type Network, type Operation, PASSPHRASE } from "./network.ts";
 
-/** Somebody who can sign: a person with Freighter, or a plain key in scripts/real-check.ts. */
+/** Somebody who can sign: a person with Varial, or a plain key in scripts/real-check.ts. */
 export type Signer = {
   address: string;
   /** Takes and returns a transaction as base64 text. */

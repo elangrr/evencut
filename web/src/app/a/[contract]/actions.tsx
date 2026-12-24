@@ -110,7 +110,7 @@ function Send<M extends Method>({ contract, signer, changed, label, method, args
   }, changed);
   return (
     <div className="grid justify-items-start gap-3">
-      <Action task={task} busy="Waiting for Freighter and the network" tone={quiet ? "is-quiet" : ""}>
+      <Action task={task} busy="Waiting for Varial and the network" tone={quiet ? "is-quiet" : ""}>
         {label}
       </Action>
       <Problem task={task} />
