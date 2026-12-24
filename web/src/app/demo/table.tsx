@@ -1,7 +1,9 @@
 // The picture of the account: who owns it, what is in it, and what each person has.
+import type { Ref } from "react";
 import { Cake } from "@/components/cake.tsx";
 import type { Scene } from "@/lib/demo/scene.ts";
-import { money } from "@/lib/money.ts";
+import { Amount } from "./amount.tsx";
+import { useRefusal } from "./refusal.ts";
 import type { Place } from "./use-play.ts";
 
 type Line = [label: string, amount: bigint];
@@ -10,19 +12,21 @@ const DOTS = { ana: "bg-ana", ben: "bg-ben", citra: "bg-citra", shop: "bg-ink" }
 
 function Plate({ who, name, lines, empty }: { who: keyof typeof DOTS; name: string; lines: Line[] | null; empty: string }) {
   return (
-    <section className="rounded-xl bg-white px-2.5 py-1.5 text-ink sm:px-4 sm:py-3" aria-label={name}>
-      <h3 className="flex items-center gap-2 text-base tracking-normal sm:text-lg">
+    <section className="rounded-xl bg-white px-2.5 py-1.5 text-ink sm:rounded-2xl sm:px-5 sm:py-4" aria-label={name} data-plate={who}>
+      <h3 className="flex items-center gap-2 text-base leading-tight tracking-normal sm:text-xl">
         <span className={`size-3 flex-none rounded-full ${DOTS[who]}`} aria-hidden="true" />
         {name}
       </h3>
       {lines === null ? (
         <p className="text-sm text-soft">{empty}</p>
       ) : (
-        <dl className="text-sm leading-snug sm:text-base">
+        <dl className="text-sm leading-snug sm:mt-1 sm:text-base">
           {lines.map(([label, amount]) => (
             <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-3">
               <dt className="text-soft">{label}</dt>
-              <dd className="amount">{money(amount)}</dd>
+              <dd className="amount sm:text-xl">
+                <Amount value={amount} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -47,10 +51,12 @@ export function Table({ scene, place }: { scene: Scene; place: Place }) {
   // An empty cash line says something only when nothing else is in the account.
   const shop: Line[] | null = !info ? null : cash > 0n || locked.length === 0 ? [["Cash", cash], ...locked] : locked;
 
+  const { stage, request } = useRefusal(scene.done);
+
   return (
-    <div className="field lg:sticky lg:top-0 lg:h-dvh" data-owner={owner}>
+    <div ref={stage} className="field lg:sticky lg:top-0 lg:h-dvh" data-owner={owner}>
       <h2 className="sr-only">The account right now</h2>
-      <div className="grid h-full grid-cols-[1fr_4rem_1fr] content-between items-start gap-2 p-3 sm:grid-cols-[1fr_9rem_1fr] sm:p-6 lg:grid-cols-2 lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-10 lg:gap-y-4">
+      <div className="grid h-full grid-cols-[1fr_4rem_1fr] content-between items-start gap-2 p-2.5 sm:grid-cols-[1fr_9rem_1fr] sm:p-6 lg:grid-cols-2 lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-10 lg:gap-y-4">
         <Plate who="ana" name="Ana" lines={person("ana")} empty={empty} />
         <Cake
           cut={owner === "both" && place !== "seat"}
@@ -63,6 +69,23 @@ export function Table({ scene, place }: { scene: Scene; place: Place }) {
           {citraIsHere && <Plate who="citra" name="Citra" lines={person("citra")} empty={empty} />}
         </div>
       </div>
+      <Request ref={request} />
+    </div>
+  );
+}
+
+/** Ana's request for the 80. The text beside it says the same, so this is only for the eye. */
+function Request({ ref }: { ref: Ref<HTMLDivElement> }) {
+  return (
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className="pointer-events-none absolute top-0 left-0 z-10 flex items-center gap-2 rounded-full bg-ink px-3 py-1 text-white opacity-0 ring-2 ring-white sm:px-4 sm:py-1.5 sm:text-xl"
+    >
+      <span className="amount">80</span>
+      <svg viewBox="0 0 16 16" className="size-4 opacity-0" data-cross>
+        <path d="M3 3l10 10M13 3 3 13" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      </svg>
     </div>
   );
 }

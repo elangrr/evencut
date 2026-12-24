@@ -5,22 +5,23 @@ import { useId, useState } from "react";
 const WORTH = 3_000;
 const show = (amount: number) => amount.toLocaleString("en-US");
 
-function outcome(price: number): { choice: "buy" | "sell" | "either"; text: string } {
+/** `owner` is whoever ends up with the shop, which is what the colours mean everywhere on the site. */
+function outcome(price: number): { owner: "ana" | "ben" | "both"; text: string } {
   const gap = show(Math.abs(WORTH - price));
-  if (price < WORTH) return { choice: "buy", text: `Ben buys. He pays ${gap} less than the half is worth to him.` };
-  if (price > WORTH) return { choice: "sell", text: `Ben sells. He gets ${gap} more than the half is worth to him.` };
-  return { choice: "either", text: "Ben is happy either way. Ana has found the fair price." };
+  if (price < WORTH) return { owner: "ben", text: `Ben buys. He pays ${gap} less than the half is worth to him.` };
+  if (price > WORTH) return { owner: "ana", text: `Ben sells. He gets ${gap} more than the half is worth to him.` };
+  return { owner: "both", text: "Ben is happy either way. Ana has found the fair price." };
 }
 
 /** Lets a visitor feel why naming an unfair price is a bad idea. Nothing here touches the network. */
 export function PriceTry() {
   const [price, setPrice] = useState(2_000);
   const id = useId();
-  const { choice, text } = outcome(price);
-  const side = "flex flex-col gap-1 px-5 py-6 transition-opacity duration-300 sm:px-8 sm:py-8";
+  const { owner, text } = outcome(price);
+  const side = "px-5 py-5 font-display text-xl leading-tight font-bold sm:px-8";
   return (
     <div className="overflow-hidden rounded-2xl bg-white">
-      <div className="px-5 pt-6 pb-4 sm:px-8 sm:pt-8">
+      <div className="px-5 pt-6 pb-5 sm:px-8 sm:pt-8">
         <label htmlFor={id} className="flex flex-wrap items-baseline justify-between gap-x-6">
           <span>Ana's price for half the shop</span>
           <output htmlFor={id} className="amount text-4xl">
@@ -36,19 +37,26 @@ export function PriceTry() {
           value={price}
           onChange={(event) => setPrice(Number(event.target.value))}
         />
-        <p aria-live="polite" className="min-h-[3.1em] font-bold sm:min-h-0">
+        <dl className="grid grid-cols-2 gap-x-4 border-b-2 border-line pb-4">
+          <div>
+            <dt className="text-base text-soft">If Ben sells, Ana pays him</dt>
+            <dd className="amount text-2xl">{show(price)}</dd>
+          </div>
+          <div>
+            <dt className="text-base text-soft">If Ben buys, he pays Ana</dt>
+            <dd className="amount text-2xl">{show(price)}</dd>
+          </div>
+        </dl>
+        <p aria-live="polite" className="mt-4 min-h-[3.1em] font-bold sm:min-h-0">
           {text}
         </p>
       </div>
-      <div className="field grid grid-cols-2">
-        <p className={`${side} ${choice === "buy" ? "opacity-70" : ""}`}>
-          If Ben sells, Ana pays him
-          <span className="amount text-3xl">{show(price)}</span>
-        </p>
-        <p className={`${side} text-white ${choice === "sell" ? "opacity-70" : ""}`}>
-          If Ben buys, he pays Ana
-          <span className="amount text-3xl">{show(price)}</span>
-        </p>
+      {/* Says the same as the line above, in colour. */}
+      <div className="field" data-owner={owner} aria-hidden="true">
+        <p className={`${side} ml-auto w-1/2 text-right text-white`}>Ben gets the shop</p>
+        <div className="field-ana absolute inset-0">
+          <p className={`${side} w-1/2`}>Ana gets the shop</p>
+        </div>
       </div>
     </div>
   );

@@ -16,9 +16,13 @@ const atkinson = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://evencut.vercel.app"),
   title: { default: "EvenCut: one cuts, the other chooses", template: "%s | EvenCut" },
   description:
     "A shared account for two equal partners. When it's time to part, one names a price and the other sells or buys at it.",
+  // The picture is opengraph-image.png in this folder.
+  openGraph: { type: "website", siteName: "EvenCut" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#ffc62e" };

@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { Input } from "@/components/shell.tsx";
+import { Input } from "@/components/input.tsx";
 import { Action, Problem } from "@/components/task-ui.tsx";
 import { useTask } from "@/components/use-task.ts";
 import { type Args, type Method, type Pledge, State } from "@/lib/evencut/abi.ts";
@@ -86,7 +86,7 @@ export function Actions({ contract, signer, state, mine, name, changed }: Props)
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="grid justify-items-start gap-3 rounded-xl bg-white p-5 *:max-w-full">
+    <section className="grid justify-items-start gap-3 rounded-2xl bg-white p-5 *:max-w-full sm:p-7">
       <h2 className="text-2xl">{title}</h2>
       {children}
     </section>

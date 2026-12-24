@@ -1,7 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk/base";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Shell } from "@/components/shell.tsx";
+import { Shell } from "@/components/site.tsx";
 import { config } from "@/lib/server/config.ts";
 import { AccountView } from "./account-view.tsx";
 

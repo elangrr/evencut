@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { ExplorerLink } from "@/components/explorer-link.tsx";
 import type { Scene } from "@/lib/demo/scene.ts";
 import type { Deed } from "@/lib/demo/story.ts";
+import type { Place } from "./use-play.ts";
 
 /** Moves focus to the new heading, so keyboard and screen reader users follow the story. */
 export function Heading({ children, focus = true }: { children: ReactNode; focus?: boolean }) {
@@ -10,9 +11,31 @@ export function Heading({ children, focus = true }: { children: ReactNode; focus
     if (focus) heading.current?.focus({ preventScroll: true });
   }, [focus]);
   return (
-    <h1 ref={heading} tabIndex={-1} className="text-[clamp(1.9rem,1.3rem+2.4vw,3.25rem)] outline-none focus-visible:shadow-none">
+    <h1 ref={heading} tabIndex={-1} className="text-[clamp(1.8rem,1.2rem+2.4vw,3.25rem)] outline-none focus-visible:shadow-none">
       {children}
     </h1>
+  );
+}
+
+const STAGES = ["Join", "Answer", "Outcome"];
+/** Buying takes one screen more than selling. Both of its screens are part of Ben's answer. */
+const STAGE_OF: Record<Place, number> = { seat: 0, offer: 1, backer: 1, bought: 2, sold: 2 };
+
+export function WhereYouAre({ place }: { place: Place }) {
+  const here = STAGE_OF[place];
+  return (
+    <ol className="flex gap-2 text-sm leading-tight sm:text-base" aria-label="Where you are">
+      {STAGES.map((stage, index) => (
+        <li
+          key={stage}
+          aria-current={index === here ? "step" : undefined}
+          className={`flex-1 border-t-4 pt-1 transition-colors duration-300 ${index <= here ? "border-ben" : "border-line"} ${index === here ? "font-bold" : "text-soft"}`}
+        >
+          {stage}
+          {index < here && <span className="sr-only"> (done)</span>}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -59,8 +82,8 @@ export function Record({ scene }: { scene: Scene }) {
 
 export function Tick() {
   return (
-    <svg viewBox="0 0 20 20" className="mt-1 size-5 flex-none" aria-hidden="true">
-      <path d="M4 10.5l4 4 8-9" fill="none" stroke="var(--color-ben)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 20 20" className="tick mt-1 size-5 flex-none" aria-hidden="true">
+      <path d="M4 10.5l4 4 8-9" pathLength="1" fill="none" stroke="var(--color-ben)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

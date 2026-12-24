@@ -6,8 +6,9 @@ import type { Play } from "@/lib/demo/play.ts";
 import type { Scene } from "@/lib/demo/scene.ts";
 import { money } from "@/lib/money.ts";
 import { ExplorerLink } from "@/components/explorer-link.tsx";
+import { Logo } from "@/components/logo.tsx";
 import { Action, Problem, Waiting } from "@/components/task-ui.tsx";
-import { Heading, Record } from "./parts.tsx";
+import { Heading, Record, WhereYouAre } from "./parts.tsx";
 import { Table } from "./table.tsx";
 import { forgetPlay, type Place, usePlay } from "./use-play.ts";
 import { useTask } from "@/components/use-task.ts";
@@ -28,22 +29,23 @@ function Round({ first, again }: { first: boolean; again: () => void }) {
   const props = { scene, play, goTo, again };
   return (
     <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[11fr_9fr] lg:grid-rows-[auto_1fr]">
-      <header className="flex items-center justify-between gap-4 px-5 py-1 text-base sm:px-8 sm:py-2 lg:col-start-2 lg:px-12 lg:pt-6">
-        <Link href="/" className="py-1 font-display text-xl font-extrabold no-underline">
-          EvenCut
-        </Link>
-        <p className="whitespace-nowrap text-soft max-sm:text-sm">Test money<span className="max-[23.5rem]:hidden">, no real value</span></p>
-        <button type="button" onClick={again} className="py-1 font-bold whitespace-nowrap underline underline-offset-4">
+      <header className="flex items-center justify-between gap-3 px-5 text-base max-[22rem]:px-3 sm:px-8 sm:py-2 lg:col-start-2 lg:px-12 lg:pt-5">
+        <Logo markOnly />
+        <p className="whitespace-nowrap text-soft max-sm:text-sm">Test money, no real value</p>
+        <button type="button" onClick={again} className="min-h-11 font-bold whitespace-nowrap underline underline-offset-4">
           Start over
         </button>
       </header>
-      <main className="order-2 grid content-start gap-8 px-5 pt-4 pb-12 max-sm:text-[1.0625rem] max-sm:leading-[1.45] sm:pt-6 sm:px-8 lg:order-none lg:col-start-2 lg:px-12 lg:pt-[8vh]">
-        <div className="grid max-w-[34rem] gap-3 sm:gap-5">
-          {place === "seat" && <Seat {...props} first={first} />}
-          {place === "offer" && <Offer {...props} />}
-          {place === "backer" && <Backer {...props} />}
-          {place === "bought" && <Bought {...props} />}
-          {place === "sold" && <Sold {...props} />}
+      <main className="order-2 grid content-start gap-8 px-5 pt-2.5 pb-12 max-sm:text-[1.0625rem] max-sm:leading-[1.45] sm:px-8 sm:pt-6 lg:order-none lg:col-start-2 lg:px-12 lg:pt-[6vh]">
+        <div className="grid max-w-[34rem] gap-2.5 sm:gap-5">
+          <WhereYouAre place={place} />
+          <div key={place} className={`grid gap-2.5 sm:gap-5 ${first && place === "seat" ? "" : "arrive"}`}>
+            {place === "seat" && <Seat {...props} first={first} />}
+            {place === "offer" && <Offer {...props} />}
+            {place === "backer" && <Backer {...props} />}
+            {place === "bought" && <Bought {...props} />}
+            {place === "sold" && <Sold {...props} />}
+          </div>
         </div>
         <div className="max-w-[34rem]">
           <Record scene={scene} />
@@ -134,7 +136,7 @@ function Backer({ scene, play, goTo }: SceneProps) {
         She pays <b className="amount">1,500</b> now. In return she gets <b className="amount">20%</b> of what the shop
         earns here, until she has had <b className="amount">1,800</b>.
       </p>
-      <div className="rounded-xl bg-citra px-4 py-3 text-base leading-snug sm:p-5 sm:text-lg">
+      <div className="rounded-xl bg-citra px-4 py-2.5 text-base leading-snug sm:p-5 sm:text-lg">
         <h2 className="text-xl">Citra could lose money</h2>
         <p className="mt-1">
           She's paid only from money that arrives here, and nothing makes customers keep paying here. She also has to
@@ -165,6 +167,8 @@ function Bought({ scene, play, again }: SceneProps) {
   useEffect(() => {
     if (paid) ana.run();
   }, [paid, ana.run]);
+  // After a reload the payment is old news, so it isn't split again in front of the visitor.
+  const [awaited] = useState(() => !scene.done.some(({ what }) => what === "shared"));
   const { now, refusal } = scene;
   const hashOf = (deed: string) => scene.done.find(({ what }) => what === deed)?.hash;
   const refused = hashOf("refused");
@@ -180,7 +184,7 @@ function Bought({ scene, play, again }: SceneProps) {
         {paid && now ? (
           <>
             <p>Citra's share comes out first.</p>
-            <Split citra={now.info.paid} ben={now.info.cash} />
+            <Split citra={now.info.paid} ben={now.info.cash} isNew={awaited} />
           </>
         ) : (
           customer.status !== "failed" && <Waiting>{paid ? "Reading the account" : "Waiting for the payment to arrive"}</Waiting>
@@ -212,19 +216,26 @@ function Bought({ scene, play, again }: SceneProps) {
 }
 
 /** The payment, drawn to scale from the amounts on the ledger. */
-function Split({ citra, ben }: { citra: bigint; ben: bigint }) {
+function Split({ citra, ben, isNew }: { citra: bigint; ben: bigint; isNew: boolean }) {
   const share = Number((citra * 1_000n) / (citra + ben || 1n)) / 10;
   return (
-    <dl className="flex overflow-hidden rounded-xl text-lg">
-      <div className="min-w-24 bg-citra px-3 py-2" style={{ flexBasis: `${share}%` }}>
-        <dt>Citra</dt>
-        <dd className="amount text-2xl">{money(citra)}</dd>
-      </div>
-      <div className="grow bg-ben px-3 py-2 text-white">
-        <dt>You</dt>
-        <dd className="amount text-2xl">{money(ben)}</dd>
-      </div>
-    </dl>
+    <div className="relative">
+      <dl className={`split flex gap-1.5 text-lg leading-snug ${isNew ? "is-new" : ""}`}>
+        <div className="min-w-24 rounded-xl bg-citra px-3 py-2" style={{ flexBasis: `${share}%` }}>
+          <dt>Citra</dt>
+          <dd className="amount text-2xl">{money(citra)}</dd>
+        </div>
+        <div className="grow rounded-xl bg-ben px-3 py-2 text-white">
+          <dt>You</dt>
+          <dd className="amount text-2xl">{money(ben)}</dd>
+        </div>
+      </dl>
+      {isNew && (
+        <p className="split-whole amount pointer-events-none absolute inset-0 grid place-items-center rounded-xl bg-ink text-2xl text-white" aria-hidden="true">
+          {money(citra + ben)}
+        </p>
+      )}
+    </div>
   );
 }
 

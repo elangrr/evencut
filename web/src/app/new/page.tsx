@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Shell } from "@/components/shell.tsx";
+import { Shell } from "@/components/site.tsx";
 import { config } from "@/lib/server/config.ts";
 import { NewAccount } from "./new-account.tsx";
 

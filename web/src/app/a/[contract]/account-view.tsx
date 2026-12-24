@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Cake } from "@/components/cake.tsx";
 import { ExplorerLink } from "@/components/explorer-link.tsx";
 import { Action, Problem, Waiting } from "@/components/task-ui.tsx";
 import { useTask } from "@/components/use-task.ts";
@@ -49,7 +50,7 @@ export function AccountView({ contract, wasmHash }: { contract: string; wasmHash
       <p className="text-base">
         <ExplorerLink to={{ contract }}>See this account on the explorer</ExplorerLink>
       </p>
-      <Money info={info} symbol={symbol} />
+      <Summary info={info} currency={currency} name={name} />
       {info.state !== State.Settled && <Terms info={info} currency={currency} />}
       {info.state === State.Offered && (
         <p>
@@ -119,6 +120,60 @@ function windowText(seconds: bigint): string {
   return `${Number(count.toFixed(1))} ${unit}`;
 }
 
+const STATES: Record<State, string> = {
+  [State.Pending]: "Waiting for the partner",
+  [State.Active]: "Shared",
+  [State.Offered]: "A price is named",
+  [State.Settled]: "Settled, one owner",
+};
+
+/** The account at a glance: whose it is, what state it's in and what it holds. */
+function Summary({ info, currency, name }: { info: Info; currency: Currency; name: (address: string) => string }) {
+  const settled = info.state === State.Settled;
+  const owner = !settled ? "both" : info.owner === info.founder ? "ana" : "ben";
+  const facts = [
+    ["State", STATES[info.state]],
+    ["Currency", currency.kind === "unknown" ? "Not recognised" : currency.symbol],
+    ["Time to answer an offer", windowText(info.answer_window)],
+  ];
+  return (
+    <section className="overflow-hidden rounded-2xl bg-white" aria-label="Summary">
+      <div className="field" data-owner={owner}>
+        <div className="grid grid-cols-[1fr_4rem_1fr] items-center gap-2 p-3 sm:grid-cols-[1fr_9rem_1fr] sm:gap-4 sm:p-6">
+          <Partner address={info.founder} name={name(info.founder)} role={settled && owner !== "ana" ? "No longer an owner" : "Owner"} />
+          <Cake cut={info.state === State.Offered} slice={settled && info.backer !== null} className="w-full" />
+          <Partner
+            address={info.partner}
+            name={name(info.partner)}
+            role={settled ? (owner === "ben" ? "Owner" : "No longer an owner") : info.state === State.Pending ? "Not joined yet" : "Owner"}
+          />
+        </div>
+      </div>
+      <div className="p-5 sm:p-7">
+        <Money info={info} symbol={currency.symbol} />
+        <dl className="mt-4 grid gap-x-6 gap-y-3 border-t-2 border-line pt-4 sm:grid-cols-3">
+          {facts.map(([label, fact]) => (
+            <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 sm:block">
+              <dt className="text-base text-soft">{label}</dt>
+              <dd className="font-bold">{fact}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function Partner({ address, name, role }: { address: string; name: string; role: string }) {
+  return (
+    <div className="rounded-xl bg-white px-3 py-2 text-sm leading-snug sm:px-4 sm:py-3 sm:text-base">
+      <h2 className="text-base leading-tight tracking-normal sm:text-xl">{capital(name)}</h2>
+      <p>{role}</p>
+      <ExplorerLink to={{ account: address }}>{short(address)}</ExplorerLink>
+    </div>
+  );
+}
+
 function Money({ info, symbol }: { info: Info; symbol: string }) {
   const lines: [string, bigint][] = [
     [info.state === State.Settled ? "Cash, the owner's" : "Shared cash", info.cash],
@@ -128,12 +183,12 @@ function Money({ info, symbol }: { info: Info; symbol: string }) {
     ["Set aside to be collected", info.owed],
   ];
   return (
-    <dl className="grid gap-2 rounded-xl bg-white p-5">
+    <dl className="grid gap-2">
       {lines.map(([label, amount], index) =>
         index > 0 && amount === 0n ? null : (
           <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-6">
             <dt>{label}</dt>
-            <dd className="amount text-xl">
+            <dd className={`amount ${index === 0 ? "text-3xl" : "text-xl"}`}>
               {money(amount)} {symbol}
             </dd>
           </div>
@@ -164,5 +219,7 @@ function nameOf(address: string, info: Info, me: string | null): string {
   if (address === me) return "you";
   if (address === info.founder) return "the founder";
   if (address === info.partner) return "the other partner";
-  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+  return short(address);
 }
+
+const short = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
