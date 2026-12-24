@@ -66,7 +66,7 @@ Details are in [docs/TESTS.md](docs/TESTS.md) and [docs/TESTNET.md](docs/TESTNET
 
 Lawyers already use this idea in partnership agreements, where it is called a shotgun clause. [Pacta](https://ethglobal.com/showcase/pacta-9oobb) put one on Ethereum in 2024. EvenCut uses it on a shared account, splits the cash first and lets a backer be paid from later income.
 
-## Run it yourself
+## How to run
 
 You need Docker. From the main folder:
 
