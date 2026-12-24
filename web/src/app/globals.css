@@ -1,0 +1,225 @@
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-ground: #f3f7f4;
+  --color-line: #c9d6cf;
+  --color-ink: #10241c;
+  --color-soft: #47594f;
+  --color-ana: #ffc62e;
+  --color-ben: #0b5a42;
+  --color-citra: #ff8562;
+  --color-stop: #a3210f;
+  --font-display: var(--font-gabarito), ui-rounded, sans-serif;
+  --font-body: var(--font-atkinson), sans-serif;
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* In layers, so a utility class in the markup always wins over these. */
+@layer base {
+  :root {
+    color-scheme: light;
+    accent-color: var(--color-ben);
+    scrollbar-color: var(--color-ben) var(--color-ground);
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 1.125rem;
+    line-height: 1.55;
+  }
+
+  ::selection {
+    background: var(--color-ana);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--color-white);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a:not(.button) {
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.2em;
+  }
+}
+
+@layer components {
+  .amount {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-height: 3.5rem;
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.875rem;
+    background: var(--color-ink);
+    color: var(--color-white);
+    font-family: var(--font-display);
+    font-size: 1.1875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 160ms, transform 160ms var(--ease-settle);
+  }
+  .button:hover {
+    background: color-mix(in oklab, var(--color-ink), white 14%);
+  }
+  .button:active {
+    transform: scale(0.98);
+  }
+  .button.is-ana {
+    background: var(--color-ana);
+    color: var(--color-ink);
+  }
+  .button.is-ana:hover {
+    background: color-mix(in oklab, var(--color-ana), black 7%);
+  }
+  .button.is-ben {
+    background: var(--color-ben);
+  }
+  .button.is-ben:hover {
+    background: color-mix(in oklab, var(--color-ben), white 12%);
+  }
+  .button.is-quiet {
+    background: transparent;
+    color: var(--color-ink);
+    box-shadow: inset 0 0 0 2px var(--color-ink);
+  }
+  .button.is-quiet:hover {
+    background: var(--color-white);
+  }
+  .button[aria-disabled="true"] {
+    background: var(--color-line);
+    color: var(--color-ink);
+    cursor: progress;
+    transform: none;
+  }
+
+  /* Two halves with one seam. The seam moves when somebody becomes the only owner. */
+  .field {
+    --seam: 50%;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: var(--color-ben);
+  }
+  .field::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-ana);
+    clip-path: inset(0 calc(100% - var(--seam)) 0 0);
+    transition: clip-path 1.1s var(--ease-settle);
+  }
+  .field[data-owner="ana"] {
+    --seam: 100%;
+  }
+  .field[data-owner="ben"] {
+    --seam: 0%;
+  }
+
+  .cake-half {
+    transition: transform 0.9s var(--ease-settle);
+  }
+  .cake[data-cut="true"] .cake-half.is-left {
+    transform: translateX(-16px);
+  }
+  .cake[data-cut="true"] .cake-half.is-right {
+    transform: translateX(16px);
+  }
+  .cake-slice {
+    opacity: 0;
+    transition: opacity 0.5s 0.6s;
+  }
+  .cake[data-slice="true"] .cake-slice {
+    opacity: 1;
+  }
+  .cake.cuts-itself .cake-half.is-left {
+    animation: part-left 1s 0.35s var(--ease-settle) backwards;
+  }
+  .cake.cuts-itself .cake-half.is-right {
+    animation: part-right 1s 0.35s var(--ease-settle) backwards;
+  }
+  @keyframes part-left {
+    from {
+      transform: translateX(0);
+    }
+  }
+  @keyframes part-right {
+    from {
+      transform: translateX(0);
+    }
+  }
+
+  .spinner {
+    width: 1.1em;
+    height: 1.1em;
+    flex: none;
+    border: 3px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: turn 0.9s linear infinite;
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 2.75rem;
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+  /* A turning ring would freeze at a random angle, so it becomes a plain dot. */
+  .spinner {
+    border-right-color: currentColor;
+    border-width: 0.3em;
+    animation: none;
+  }
+}

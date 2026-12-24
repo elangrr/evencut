@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Play the whole demo on testnet through the site's own server routes.
+#   scripts/demo-check                       50 runs, buying with the backer
+#   scripts/demo-check --path sell           50 runs, selling
+#   scripts/demo-check --url https://...     against a deployed site
+# Exits with an error if any run fails. Retries the product makes are counted, not hidden.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+node="node --disable-warning=ExperimentalWarning scripts/demo-check.ts"
+for argument in "$@"; do
+  case "$argument" in --url | --url=*) DEV_DIR=web exec ./dev $node "$@" ;; esac
+done
+DEV_DIR=web exec ./dev bash -euo pipefail -c '
+  npx next build >/tmp/build.log 2>&1 || { cat /tmp/build.log; exit 1; }
+  npx next start -H 127.0.0.1 -p 3100 >/tmp/site.log 2>&1 &
+  site=$!
+  trap "kill $site" EXIT
+  for _ in $(seq 60); do curl -fs -o /dev/null http://127.0.0.1:3100/ && break; sleep 0.5; done
+  status=0
+  '"$node"' "$@" || status=$?
+  if grep -q "request refused" /tmp/site.log; then
+    echo; echo "Refusals logged by the site:"; grep "request refused" /tmp/site.log | sort | uniq -c
+  fi
+  exit $status
+' demo-check "$@"
