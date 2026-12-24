@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Every check for the contract: format, clippy, tests and the wasm build.
+# The parts do not depend on each other, so they run at the same time.
+# Uses at most 12 cores.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+logs=target/test-all
+mkdir -p "$logs"
+
+names=() pids=()
+start() {
+  local name=$1; shift
+  ./dev taskset -c 0-11 "$@" >"$logs/$name.log" 2>&1 &
+  names+=("$name") pids+=($!)
+}
+
+# Clippy gets its own folder, so it does not wait for the test build.
+start format cargo fmt --all --check
+start clippy cargo clippy --locked --workspace --all-targets --target-dir target/clippy -- -D warnings
+start tests cargo test --locked --workspace -- --nocapture
+start wasm stellar contract build --locked
+
+failed=0
+for i in "${!pids[@]}"; do
+  if wait "${pids[$i]}"; then
+    echo "ok      ${names[$i]}"
+  else
+    echo "FAILED  ${names[$i]}, see $logs/${names[$i]}.log"
+    tail -n 40 "$logs/${names[$i]}.log"
+    failed=1
+  fi
+done
+sed -n '/^seeds /,/^test result/p' "$logs/tests.log"
+grep -E "Wasm (File|Hash|Size)" "$logs/wasm.log" || true
+exit "$failed"

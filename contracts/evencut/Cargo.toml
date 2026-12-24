@@ -1,0 +1,20 @@
+[package]
+name = "evencut"
+description = "A shared account for two 50/50 partners with a shotgun buyout"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+ed25519-dalek = "2.1.1"

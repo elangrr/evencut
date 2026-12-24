@@ -49,9 +49,15 @@ Amounts are `i128` in the token's smallest unit. Every failure returns a typed e
 | `withdraw(to, amount)` | owner auth | Settled | pays from `cash` |
 | `sync()` | anyone | any | books income |
 
+Details fixed while building:
+- `offer` refuses a price above half the largest `i128`, because nobody could buy at it.
+- `approve` and `withdraw` cannot pay this contract, since that would count as new income.
+- `claim` and `reclaim` fail when there is nothing to move.
+- A missing signature is refused by the network, not by a typed error. `withdraw` does not name its caller, so someone who is not the owner sees that refusal only if the account holds enough cash. Otherwise they see `InsufficientCash`.
+
 Settling always does this, in order: `sync`; split `cash` evenly into both owners' `owed` (odd unit to the answerer); move `locked`; set the owner and lien; state Settled.
 
-Views, no auth and no writes: `info() -> Info` (every config field, state, buckets, offer, owner, lien, and unbooked income), `owed(who) -> i128`, `pledge_of(who) -> Option<Pledge>`, `payment(id) -> Option<Payment>`.
+Views, no auth and no writes: `info() -> Info` (one flat record: every config field, state, buckets, `unbooked`, `payment_count`, `offerer`, `price`, `deadline`, `owner`, `backer`, `share_bps`, `cap`, `paid`), `owed(who) -> i128`, `pledge_of(who) -> Option<Pledge>`, `payment(id) -> Option<Payment>`.
 
 ## Why it works this way
 

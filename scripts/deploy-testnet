@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Builds the contract, uploads it to Stellar testnet and prints its code hash.
+# The upload key lives in the git-ignored .env.local and is made on first use.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+env_file=.env.local
+umask 077
+
+if ! grep -qs '^DEPLOYER_SECRET=' "$env_file"; then
+  echo "Making a new testnet key in $env_file" >&2
+  secret=$(./dev bash -c '
+    stellar keys generate deployer --network testnet --fund >/dev/null 2>&1
+    stellar keys show deployer 2>/dev/null' | tr -d '\r\n')
+  [[ $secret == S* ]] || { echo "Could not make a testnet key" >&2; exit 1; }
+  printf 'DEPLOYER_SECRET=%s\n' "$secret" >>"$env_file"
+fi
+
+./dev stellar contract build --locked >&2
+# The key is read inside the container, so it is never part of a command line.
+./dev bash -c '
+  set -euo pipefail
+  STELLAR_ACCOUNT=$(sed -n "s/^DEPLOYER_SECRET=//p" .env.local)
+  export STELLAR_ACCOUNT
+  stellar contract upload --network testnet \
+    --wasm target/wasm32v1-none/release/evencut.wasm'
