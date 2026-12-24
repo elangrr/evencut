@@ -127,13 +127,13 @@ export class Visitor {
 
   sell(): Promise<Done> {
     const { ana } = this.people;
-    return this.act("sold", "sell", {}, ({ info }) => info.owner === ana);
+    return this.act("sold", "sell", { price: STORY.price }, ({ info }) => info.owner === ana);
   }
 
   buyWithCitra(): Promise<Done> {
     const { ben, citra } = this.people;
     const terms = { backer: citra, ...STORY.backing };
-    return this.act("bought", "buy", { terms }, ({ info }) => info.owner === ben);
+    return this.act("bought", "buy", { price: STORY.price, terms }, ({ info }) => info.owner === ben);
   }
 
   async snapshot(): Promise<Snapshot> {

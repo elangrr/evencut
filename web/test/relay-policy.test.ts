@@ -115,8 +115,13 @@ describe("refuses altered transactions", () => {
     await expect(check(graft(build([claimFor(ben.publicKey())]), altered))).rejects.toEqual(refusal("bad_signature"));
   });
   test("a changed function", async () => {
-    const altered = build([new EvenCut(ACCOUNT).call("sell", {})], { signers: [] });
+    const altered = build([new EvenCut(ACCOUNT).call("sell", { price: 5n })], { signers: [] });
     await expect(check(graft(build([join()]), altered))).rejects.toEqual(refusal("bad_signature"));
+  });
+  test("another price than the one signed", async () => {
+    const sellAt = (price: bigint) => new EvenCut(ACCOUNT).call("sell", { price });
+    const altered = build([sellAt(1n)], { signers: [] });
+    await expect(check(graft(build([sellAt(2_000n)]), altered))).rejects.toEqual(refusal("bad_signature"));
   });
   test("a changed fee", async () => {
     const altered = build([join()], { signers: [], fee: 100_001n });

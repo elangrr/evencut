@@ -8,15 +8,15 @@ type Line = [label: string, amount: bigint];
 
 const DOTS = { ana: "bg-ana", ben: "bg-ben", citra: "bg-citra", shop: "bg-ink" } as const;
 
-function Plate({ who, name, lines }: { who: keyof typeof DOTS; name: string; lines: Line[] | null }) {
+function Plate({ who, name, lines, empty }: { who: keyof typeof DOTS; name: string; lines: Line[] | null; empty: string }) {
   return (
-    <section className="rounded-xl bg-white px-3 py-1.5 text-ink sm:px-4 sm:py-3" aria-label={name}>
+    <section className="rounded-xl bg-white px-2.5 py-1.5 text-ink sm:px-4 sm:py-3" aria-label={name}>
       <h3 className="flex items-center gap-2 text-base tracking-normal sm:text-lg">
         <span className={`size-3 flex-none rounded-full ${DOTS[who]}`} aria-hidden="true" />
         {name}
       </h3>
       {lines === null ? (
-        <p className="text-sm text-soft">Not open yet</p>
+        <p className="text-sm text-soft">{empty}</p>
       ) : (
         <dl className="text-sm leading-snug sm:text-base">
           {lines.map(([label, amount]) => (
@@ -37,35 +37,30 @@ export function Table({ scene, place }: { scene: Scene; place: Place }) {
   const { now, people } = scene;
   const info = now?.info;
   const owner = !info?.owner ? "both" : info.owner === people?.ben ? "ben" : "ana";
+  // Past the first step the account exists, so having no amounts means they are still being read.
+  const empty = place === "seat" ? "Setting up" : "Reading";
   const citraIsHere = place === "backer" || place === "bought";
   const person = (who: "ana" | "ben" | "citra"): Line[] | null =>
     now && [["In hand", now.wallets[who]], ...some([["Set aside", now.aside[who]]])];
-  const shop: Line[] | null = info
-    ? [
-        ["Cash", info.cash + info.unbooked],
-        ...some([
-          ["Ana's price, locked", info.locked],
-          ["Citra's money, locked", info.pledged],
-        ]),
-      ]
-    : null;
+  const locked: Line[] = info ? some([["Ana locked", info.locked], ["Citra locked", info.pledged]]) : [];
+  const cash = info ? info.cash + info.unbooked : 0n;
+  // An empty cash line says something only when nothing else is in the account.
+  const shop: Line[] | null = !info ? null : cash > 0n || locked.length === 0 ? [["Cash", cash], ...locked] : locked;
 
   return (
     <div className="field lg:sticky lg:top-0 lg:h-dvh" data-owner={owner}>
       <h2 className="sr-only">The account right now</h2>
-      <div className="flex h-full flex-col justify-between gap-2 p-3 sm:gap-3 sm:p-6">
-        <div className="grid grid-cols-2 items-start gap-6 sm:gap-10">
-          <Plate who="ana" name="Ana" lines={person("ana")} />
-          <Plate who="ben" name="You (Ben)" lines={person("ben")} />
-        </div>
+      <div className="grid h-full grid-cols-[1fr_4rem_1fr] content-between items-start gap-2 p-3 sm:grid-cols-[1fr_9rem_1fr] sm:p-6 lg:grid-cols-2 lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-x-10 lg:gap-y-4">
+        <Plate who="ana" name="Ana" lines={person("ana")} empty={empty} />
         <Cake
           cut={owner === "both" && place !== "seat"}
           slice={owner === "ben" && info?.backer !== null}
-          className="mx-auto min-h-0 w-28 shrink sm:w-56 lg:w-[min(62%,56vh)]"
+          className="w-full self-center lg:col-span-2 lg:row-start-2 lg:mx-auto lg:h-full lg:w-[min(62%,56vh)]"
         />
-        <div className={`mx-auto grid w-full max-w-xl gap-3 ${citraIsHere ? "grid-cols-2" : "max-w-72"}`}>
-          <Plate who="shop" name="Shop account" lines={shop} />
-          {citraIsHere && <Plate who="citra" name="Citra" lines={person("citra")} />}
+        <Plate who="ben" name="You (Ben)" lines={person("ben")} empty={empty} />
+        <div className={`col-span-3 mx-auto grid w-full max-w-xl gap-2 lg:col-span-2 lg:row-start-3 ${citraIsHere ? "grid-cols-2" : "max-w-72"}`}>
+          <Plate who="shop" name="Shop account" lines={shop} empty={empty} />
+          {citraIsHere && <Plate who="citra" name="Citra" lines={person("citra")} empty={empty} />}
         </div>
       </div>
     </div>

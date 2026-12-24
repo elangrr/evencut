@@ -14,6 +14,7 @@ DEV_PORT=3100 DEV_DIR=web ./dev npm run dev   # http://localhost:3100
 | Tests | `DEV_DIR=web ./dev npm test` |
 | 50 full demos on testnet | `scripts/demo-check` |
 | The same, selling | `scripts/demo-check --path sell` |
+| Real mode on testnet, with plain keys in place of Freighter | `scripts/demo-check --real` |
 
 Run `scripts/setup-testnet` again when the contract changes, or to top up the sponsor. Each demo locks about 6 XLM of the sponsor's money in account reserves.
 

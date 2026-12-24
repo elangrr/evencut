@@ -120,11 +120,13 @@ async function contractExists(contract: string): Promise<boolean> {
   }
 }
 
-/** Uses the hash in docs/TESTNET.md if that code is on testnet, or else uploads the given build. */
+/** Uses the hash recorded in docs/TESTNET.md. If none is recorded, uploads the given build. */
 async function findOrUploadCode(): Promise<string> {
   const notes = existsSync(TESTNET_NOTES) ? readFileSync(TESTNET_NOTES, "utf8") : "";
-  for (const [candidate] of notes.matchAll(/\b[0-9a-f]{64}\b/g)) {
-    if (await codeExists(candidate)) return candidate;
+  const recorded = /Code hash: `([0-9a-f]{64})`/.exec(notes)?.[1];
+  if (recorded) {
+    if (await codeExists(recorded)) return recorded;
+    throw new Error("the code hash in docs/TESTNET.md isn't on testnet");
   }
   if (!existsSync(wasmPath)) throw new Error("no code hash in docs/TESTNET.md and no wasm to upload");
   const wasm = readFileSync(wasmPath);

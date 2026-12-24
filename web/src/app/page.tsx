@@ -13,7 +13,7 @@ const RULES = [
   },
   {
     title: "The other one answers",
-    text: "Sell at that price, or buy at that price. If they stay silent until the time runs out, it counts as selling, so nobody can stall.",
+    text: "Sell at that price, or buy at that price. If they stay silent until the time runs out, it counts as selling, so nobody can stall. That holds at any price, so agree on a long time to answer.",
   },
   {
     title: "If the buyer is short of money",
@@ -64,6 +64,26 @@ export default function Home() {
           <PriceTry />
         </section>
 
+        <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-10 lg:pb-28">
+          <h2 className="max-w-[17em] text-4xl sm:text-5xl">For two people running an online business together</h2>
+          <div className="mt-6 grid max-w-[68ch] gap-4">
+            <p>
+              Often they live in different countries, and no bank or court is easy for both to use. Lawyers have a clause
+              for the day they part. It's called a shotgun clause, it's a known part of partnership agreements, and it
+              works like the cake.
+            </p>
+            <p>
+              On paper, though, somebody has to hold the money and somebody has to hand over access. Whoever goes first
+              takes the risk. On Stellar, the payment and the change of control happen in one transaction. Either both
+              happen or neither does, so neither partner has to trust the other to go first.
+            </p>
+            <p>
+              The clause also tends to favour the richer partner, who can name a low price knowing the other can't afford
+              to buy. That's why EvenCut lets a backer put in the missing money.
+            </p>
+          </div>
+        </section>
+
         <section id="how" className="scroll-mt-6 bg-ben text-white">
           <div className="mx-auto max-w-6xl px-5 py-16 sm:px-10 lg:py-28">
             <h2 className="text-4xl sm:text-5xl">How the account works</h2>
@@ -86,8 +106,8 @@ export default function Home() {
               agreement.
             </p>
             <p>
-              A backer can lose money. Nothing on the network can make customers keep paying into the account, and the
-              backer earns only from what arrives there.
+              A backer can lose money. They earn only from what arrives in the account, nothing makes customers keep
+              paying there, and two owners working together could send the income elsewhere.
             </p>
             <p>
               It trusts the currency it holds. If whoever issues that currency freezes the account, people may not be

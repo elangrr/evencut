@@ -6,11 +6,13 @@ import { Action, Problem } from "@/components/task-ui.tsx";
 import { useTask } from "@/components/use-task.ts";
 import { type Args, type Method, type Pledge, State } from "@/lib/evencut/abi.ts";
 import type { AccountState } from "@/lib/evencut/read.ts";
-import { money, parseMoney } from "@/lib/money.ts";
+import { money } from "@/lib/money.ts";
+import type { Signer } from "@/lib/stellar/signer.ts";
 
 type Mine = NonNullable<AccountState["mine"]>;
 type Props = {
   contract: string;
+  signer: Signer;
   state: AccountState;
   mine: Mine;
   name: (address: string) => string;
@@ -18,12 +20,13 @@ type Props = {
 };
 
 /** Everything the connected person can do right now, and nothing they can't. */
-export function Actions({ contract, state, mine, name, changed }: Props) {
-  const { info, symbol, payments } = state;
+export function Actions({ contract, signer, state, mine, name, changed }: Props) {
+  const { info, payments } = state;
+  const { symbol } = state.currency;
   const me = mine.address;
   const isPartner = me === info.founder || me === info.partner;
   const late = Date.now() / 1_000 > Number(info.deadline);
-  const call = { contract, me, changed };
+  const call = { contract, signer, changed };
   const answering = info.state === State.Offered && !late;
 
   return (
@@ -32,11 +35,13 @@ export function Actions({ contract, state, mine, name, changed }: Props) {
         <Call {...call} title={`${money(mine.owed)} ${symbol} is set aside for you`} label="Collect it" method="claim" args={() => ({ who: me })} />
       )}
       {info.state === State.Pending && me === info.partner && (
-        <Call {...call} title="You've been invited to share this account" label="Join" method="join" args={() => ({})} />
+        <Call {...call} title="You've been invited to share this account" label="Accept these terms and join" method="join" args={() => ({})} />
       )}
       {info.state === State.Pending && me === info.founder && (
         <Panel title="Send your partner the link to this page">
-          <p>They join by opening it with their own wallet.</p>
+          <p>
+            They join by opening it with their own wallet. Money paid in before that becomes shared when they join.
+          </p>
           {info.cash + info.unbooked > 0n && (
             <Send {...call} label="Take back the money paid in so far" method="reclaim" args={() => ({})} quiet />
           )}
@@ -88,7 +93,8 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-type CallBase = { contract: string; me: string; changed: () => void };
+type CallBase = { contract: string; signer: Signer; changed: () => void };
+const forms = () => import("@/lib/evencut/forms.ts");
 type SendProps<M extends Method> = CallBase & {
   label: string;
   method: M;
@@ -97,10 +103,10 @@ type SendProps<M extends Method> = CallBase & {
   quiet?: boolean;
 };
 
-function Send<M extends Method>({ contract, me, changed, label, method, args, quiet = false }: SendProps<M>) {
+function Send<M extends Method>({ contract, signer, changed, label, method, args, quiet = false }: SendProps<M>) {
   const task = useTask(async () => {
-    const { actOn } = await import("@/lib/evencut/read.ts");
-    await actOn(contract, me, method, await args());
+    const { actOn } = await import("@/lib/evencut/act.ts");
+    await actOn(window.location.origin, contract, signer, method, await args());
   }, changed);
   return (
     <div className="grid justify-items-start gap-3">
@@ -120,26 +126,6 @@ function Call<M extends Method>({ title, ...send }: SendProps<M> & { title: stri
   );
 }
 
-async function invalid(message: string): Promise<never> {
-  const { DemoError } = await import("@/lib/demo/visitor.ts");
-  throw new DemoError({ code: "invalid", message });
-}
-
-const amountIn = async (text: string) => parseMoney(text) ?? (await invalid("Enter an amount above zero, such as 250 or 99.50."));
-
-async function addressIn(text: string): Promise<string> {
-  const { StrKey } = await import("@stellar/stellar-sdk/base");
-  const address = text.trim();
-  if (StrKey.isValidEd25519PublicKey(address) || StrKey.isValidContract(address)) return address;
-  return invalid("That address doesn't look right. It should start with G or C.");
-}
-
-/** Reads a percentage such as "12.5" as hundredths of a percent. */
-async function shareIn(text: string): Promise<number> {
-  const share = Math.round(Number(text) * 100);
-  return share >= 1 && share <= 10_000 ? share : invalid("The share must be between 0.01 and 100 percent.");
-}
-
 function Propose(call: CallBase) {
   const [to, setTo] = useState("");
   const [amount, setAmount] = useState("");
@@ -152,7 +138,10 @@ function Propose(call: CallBase) {
         {...call}
         label="Propose it"
         method="propose"
-        args={async () => ({ by: call.me, to: await addressIn(to), amount: await amountIn(amount) })}
+        args={async () => {
+          const { readAddress, readAmount } = await forms();
+          return { by: call.signer.address, to: readAddress(to), amount: readAmount(amount) };
+        }}
       />
     </Panel>
   );
@@ -171,28 +160,31 @@ function Offer({ symbol, ...call }: CallBase & { symbol: string }) {
         {...call}
         label="Make the offer"
         method="offer"
-        args={async () => ({ by: call.me, price: await amountIn(price) })}
+        args={async () => ({ by: call.signer.address, price: (await forms()).readAmount(price) })}
       />
     </Panel>
   );
 }
 
 function Answer({ state, ...call }: CallBase & { state: AccountState }) {
-  const { info, symbol } = state;
+  const { info } = state;
+  const { symbol } = state.currency;
   const price = `${money(info.price)} ${symbol}`;
   const [backer, setBacker] = useState("");
   const [found, setFound] = useState<(Pledge & { backer: string }) | null>(null);
   const looking = useTask(async () => {
     const { readPledge } = await import("@/lib/evencut/read.ts");
-    const address = await addressIn(backer);
+    const { invalid, readAddress } = await forms();
+    const address = readAddress(backer);
     const pledge = await readPledge(call.contract, address);
-    setFound(pledge ? { ...pledge, backer: address } : await invalid("This person hasn't pledged anything here."));
+    if (!pledge) throw invalid("This person hasn't pledged anything here.");
+    setFound({ ...pledge, backer: address });
   });
   return (
     <Panel title={`Sell or buy at ${price}`}>
       <div className="flex flex-wrap gap-3">
-        <Send {...call} label={`Sell my half for ${price}`} method="sell" args={() => ({})} />
-        <Send {...call} label={`Buy the other half for ${price}`} method="buy" args={() => ({ terms: null })} />
+        <Send {...call} label={`Sell my half for ${price}`} method="sell" args={() => ({ price: info.price })} />
+        <Send {...call} label={`Buy the other half for ${price}`} method="buy" args={() => ({ price: info.price, terms: null })} />
       </div>
       <h3 className="mt-3 text-xl">Buy with a backer</h3>
       <Input label="Backer's address" value={backer} onChange={setBacker} />
@@ -206,7 +198,7 @@ function Answer({ state, ...call }: CallBase & { state: AccountState }) {
             They put in {money(found.amount)} {symbol}. They get {found.share_bps / 100}% of the income that arrives
             here, until they have had {money(found.cap)} {symbol}.
           </p>
-          <Send {...call} label="Accept and buy" method="buy" args={() => ({ terms: found })} />
+          <Send {...call} label="Accept and buy" method="buy" args={() => ({ price: info.price, terms: found })} />
         </>
       )}
     </Panel>
@@ -225,6 +217,9 @@ function PledgeForm(call: CallBase) {
           account. Nothing makes customers keep paying here. Your money is locked until the offer ends, and you get it
           back if it isn't used.
         </p>
+        <p className="mt-2">
+          You depend on trusting the owners. Two owners working together could send the income elsewhere and cheat you.
+        </p>
       </div>
       <Input label="You put in" value={amount} onChange={setAmount} inputMode="decimal" />
       <Input label="Your share of income, in percent" value={share} onChange={setShare} inputMode="decimal" />
@@ -233,19 +228,22 @@ function PledgeForm(call: CallBase) {
         {...call}
         label="Pledge the money"
         method="pledge"
-        args={async () => ({
-          backer: call.me,
-          amount: await amountIn(amount),
-          share_bps: await shareIn(share),
-          cap: await amountIn(cap),
-        })}
+        args={async () => {
+          const { readAmount, readShare } = await forms();
+          return {
+            backer: call.signer.address,
+            amount: readAmount(amount),
+            share_bps: readShare(share),
+            cap: readAmount(cap),
+          };
+        }}
       />
     </Panel>
   );
 }
 
 function Withdraw(call: CallBase) {
-  const [to, setTo] = useState(call.me);
+  const [to, setTo] = useState(call.signer.address);
   const [amount, setAmount] = useState("");
   return (
     <Panel title="Take money out">
@@ -255,7 +253,10 @@ function Withdraw(call: CallBase) {
         {...call}
         label="Withdraw"
         method="withdraw"
-        args={async () => ({ to: await addressIn(to), amount: await amountIn(amount) })}
+        args={async () => {
+          const { readAddress, readAmount } = await forms();
+          return { to: readAddress(to), amount: readAmount(amount) };
+        }}
       />
     </Panel>
   );

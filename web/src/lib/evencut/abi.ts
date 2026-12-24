@@ -67,8 +67,8 @@ const SIGNATURES = {
   offer: { by: "address", price: "i128" },
   pledge: { backer: "address", amount: "i128", share_bps: "u32", cap: "i128" },
   unpledge: { backer: "address" },
-  sell: {},
-  buy: { terms: "option<Terms>" },
+  sell: { price: "i128" },
+  buy: { price: "i128", terms: "option<Terms>" },
   expire: {},
   claim: { who: "address" },
   withdraw: { to: "address", amount: "i128" },
@@ -94,7 +94,7 @@ export const ACTIONS: ReadonlySet<string> = new Set(
 /** Contract error codes, in plain words. */
 export const ERRORS: Readonly<Record<number, { name: string; message: string }>> = {
   1: { name: "InvalidOwner", message: "The two partners must be two different people." },
-  2: { name: "InvalidWindow", message: "The time to answer must be between 60 seconds and 90 days." },
+  2: { name: "InvalidWindow", message: "The time to answer must be between 1 hour and 90 days." },
   3: { name: "WrongState", message: "The account has moved on, so this is no longer possible." },
   4: { name: "NotOwner", message: "Only the two partners can do this." },
   5: { name: "InvalidAmount", message: "That amount can't be used here." },
@@ -108,7 +108,7 @@ export const ERRORS: Readonly<Record<number, { name: string; message: string }>>
   13: { name: "InvalidTerms", message: "The share must be 0.01% to 100%, with a limit above zero." },
   14: { name: "PledgeExists", message: "This backer already has money pledged here." },
   15: { name: "PledgeNotFound", message: "This backer has no money pledged here." },
-  16: { name: "TermsMismatch", message: "The backer's terms are different from the ones you agreed to." },
+  16: { name: "TermsMismatch", message: "The price or the backer's terms aren't the ones you agreed to." },
   17: { name: "NothingOwed", message: "There is nothing to collect." },
   18: { name: "TokenFailed", message: "The payment was refused. Check that there is enough money for it." },
   19: { name: "Overflow", message: "That number is too large." },

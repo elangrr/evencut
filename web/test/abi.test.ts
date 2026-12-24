@@ -47,8 +47,10 @@ test("arguments encode the way the contract's own spec encodes them", () => {
   const backer = Keypair.random().publicKey();
   const terms = { backer, amount: 15n, share_bps: 2_000, cap: 18n };
   const hex = (values: xdr.ScVal[]) => values.map((value) => value.toXdr("hex"));
-  expect(hex(encodeArgs("buy", { terms }))).toEqual(hex(spec.funcArgsToScVals("buy", { terms })));
-  expect(scValToNative(encodeArgs("buy", { terms: null })[0]!)).toBeNull();
+  expect(hex(encodeArgs("buy", { price: 20n, terms }))).toEqual(
+    hex(spec.funcArgsToScVals("buy", { price: 20n, terms })),
+  );
+  expect(scValToNative(encodeArgs("buy", { price: 20n, terms: null })[1]!)).toBeNull();
   const pledge = { backer, amount: 15n, share_bps: 2_000, cap: 18n };
   expect(hex(encodeArgs("pledge", pledge))).toEqual(hex(spec.funcArgsToScVals("pledge", pledge)));
 });

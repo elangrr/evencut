@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 wasm=node_modules/.cache/evencut/evencut.wasm
 [ -d web/node_modules ] || DEV_DIR=web ./dev npm ci --ignore-scripts --no-audit --no-fund
 # Once the code hash is recorded in docs/TESTNET.md there is nothing to build.
-if ! grep -qsE '\b[0-9a-f]{64}\b' docs/TESTNET.md; then
+if ! grep -qsE 'Code hash: `[0-9a-f]{64}`' docs/TESTNET.md; then
   ./dev env CARGO_TARGET_DIR=/work/web/node_modules/.cache/evencut/target CARGO_BUILD_JOBS=6 \
     stellar contract build --quiet --package evencut --out-dir "web/$(dirname "$wasm")"
 fi
