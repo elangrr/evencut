@@ -14,8 +14,8 @@ Nothing to install. Test dollars, clearly labelled as having no value.
 3. Ben can sell at 2,000 or buy Ana's half at 2,000. He has only 500.
 4. Citra offers 1,500 for 20% of future income until she has received 1,800. Before Ben accepts, show the backer's risk note.
 5. Ben buys. In one transaction the price is set aside for Ana, her access ends and Ben is the owner.
-6. Ana tries to withdraw. Show the network's real refusal.
-7. A customer pays 100. Citra's 20 is set aside first and Ben gets 80.
+6. A customer pays 100. Citra's 20 is set aside first and Ben gets 80.
+7. Ana tries to withdraw the 80. Show the network's real refusal. The payment comes first because an empty account would refuse her for lack of cash, not lack of access.
 
 Ben can also choose to sell, and that path must end properly too. Every finished step links to `https://stellar.expert/explorer/testnet`. The judge's part should take under 90 seconds, so prepare accounts in the background while they read.
 

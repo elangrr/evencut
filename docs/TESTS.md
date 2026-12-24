@@ -33,3 +33,9 @@ Each one runs the attack and asserts that it fails or gains nothing:
 
 ## 4. Live demo check
 `scripts/demo-check` plays the full public demo on testnet **50 times** through the site's own server routes, with 0 failures. It reports the median and slowest time. Target: the judge's part takes under 90 seconds.
+
+## Added after the security review on 2026-12-24
+- Event contents are checked against the model, not only event names. The review planted 16 faults and the 6 that survived were all wrong values in events.
+- A signature for one price cannot settle an offer at another price.
+- A constructor call without the founder's signature is refused.
+- The largest allowed price can still be claimed by an ordinary Stellar account.

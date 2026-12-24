@@ -33,7 +33,7 @@ Amounts are `i128` in the token's smallest unit. Every failure returns a typed e
 
 | Function | Who | State | Effect |
 |---|---|---|---|
-| `__constructor(founder, partner, token, answer_window: u64)` | founder auth | none | founder and partner differ and neither is this contract; window is 60 seconds to 90 days. State Pending. |
+| `__constructor(founder, partner, token, answer_window: u64)` | founder auth | none | founder and partner differ and neither is this contract; window is 1 hour to 90 days. State Pending. |
 | `join()` | partner auth | Pending | state Active |
 | `reclaim()` | founder auth | Pending | moves `cash` to the founder's `owed`, so money sent before the partner joins is never stuck |
 | `propose(by, to, amount) -> u32` | either owner | Active | stores a payment proposal |
@@ -42,15 +42,16 @@ Amounts are `i128` in the token's smallest unit. Every failure returns a typed e
 | `offer(by, price)` | either owner | Active | splits `cash` evenly into both owners' `owed` (odd unit to the answerer), pulls `price` from `by` into `locked`, sets `deadline = now + window`, state Offered. Open proposals can no longer be approved. |
 | `pledge(backer, amount, share_bps, cap)` | backer auth | Offered, `now <= deadline` | pulls `amount` into `pledged`. Backer is not an owner, has no open pledge, `0 < amount <= price`, `1 <= share_bps <= 10000`, `cap > 0`. |
 | `unpledge(backer)` | backer auth | Settled | returns an unused pledge. A pledge is firm until the offer ends, so nobody can promise money and pull it at the last minute. |
-| `sell()` | answerer auth | Offered, `now <= deadline` | settle: offerer owns, `price` goes to the answerer's `owed` |
-| `buy(terms: Option<Terms>)` | answerer auth | Offered, `now <= deadline` | `Terms { backer, amount, share_bps, cap }` must equal the stored pledge exactly. Pulls `price - amount` from the answerer. The offerer's `owed` grows by `2 * price` (the sale plus their own locked money). The pledge is used up and becomes the lien. Answerer owns. |
+| `sell(price)` | answerer auth | Offered, `now <= deadline` | `price` must equal the open offer's price. Settle: offerer owns, `price` goes to the answerer's `owed` |
+| `buy(price, terms: Option<Terms>)` | answerer auth | Offered, `now <= deadline` | `price` must equal the open offer's price. `Terms { backer, amount, share_bps, cap }` must equal the stored pledge exactly. Pulls `price - amount` from the answerer. The offerer's `owed` grows by `2 * price` (the sale plus their own locked money). The pledge is used up and becomes the lien. Answerer owns. |
 | `expire()` | anyone | Offered, `now > deadline` | same result as `sell` |
 | `claim(who)` | anyone, pays only `who` | any | sends all of `who`'s `owed` to `who` |
 | `withdraw(to, amount)` | owner auth | Settled | pays from `cash` |
 | `sync()` | anyone | any | books income |
 
 Details fixed while building:
-- `offer` refuses a price above half the largest `i128`, because nobody could buy at it.
+- `offer` refuses a price above a quarter of the largest `i64`. Ordinary Stellar accounts cannot hold more than an `i64`, so a larger debt could never be claimed.
+- `sell` and `buy` name the price, so a signature made for one price cannot be used for another.
 - `approve` and `withdraw` cannot pay this contract, since that would count as new income.
 - `claim` and `reclaim` fail when there is nothing to move.
 - A missing signature is refused by the network, not by a typed error. `withdraw` does not name its caller, so someone who is not the owner sees that refusal only if the account holds enough cash. Otherwise they see `InsufficientCash`.
@@ -69,6 +70,12 @@ Views, no auth and no writes: `info() -> Info` (one flat record: every config fi
 
 - The token is trusted. If its issuer freezes the contract or claws money back, claims can fail.
 - Only money held here is covered. Domains, code and outside accounts are not.
+- **Silence sells at any price, even 1.** Someone who misses the whole window loses their half for whatever was offered. Partners should choose a long window. The site offers 3, 14 or 30 days, and 14 is the default.
+- **Money paid in before the partner joins becomes joint when they join.** Until then the founder can take it back with `reclaim`.
+- **Timing matters near the end.** Income that arrives just before settling is split, and income that arrives just after belongs to the buyer.
+- **An offer pauses joint payments** until it ends, even if both owners would agree to one.
+- **Two owners working together can cheat a backer** by sending future income somewhere else. A backer should know and trust the business.
+- **The founder picks the token.** The partner should check it before joining.
 - Not audited. Testnet only.
 
 ## Rules that must always hold
