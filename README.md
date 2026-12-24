@@ -2,7 +2,7 @@
 
 EvenCut is a shared account on Stellar for two 50/50 business partners. If they fall out, one names a price for the other's half. The other must sell at that price, or buy at the same price, like two kids with a cake: one cuts, one chooses. A backer can help the partner who has less cash.
 
-**[See a finished buyout on the explorer](https://stellar.expert/explorer/testnet/tx/0c9345e1ae29473fdd4024394f41cceb2b5600712d8eac066069c3c180e00eee)**
+**[Play the demo](https://evencut.vercel.app/demo)** (about a minute, nothing to install) · **[See a finished buyout on the explorer](https://stellar.expert/explorer/testnet/tx/0c9345e1ae29473fdd4024394f41cceb2b5600712d8eac066069c3c180e00eee)**
 
 ![The end of the demo: Ben owns the shop, Citra is paid 20 of a customer's 100, and the network refuses Ana's withdrawal](docs/images/demo.png)
 

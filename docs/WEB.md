@@ -1,6 +1,6 @@
 # EvenCut site
 
-Next.js (App Router, TypeScript) in `web/`, to be hosted on Vercel. No database.
+Next.js (App Router, TypeScript) in `web/`, hosted on Vercel at https://evencut.vercel.app. No database.
 
 ## Pages
 - `/` what EvenCut is, in plain words, with one main button: play the demo.
