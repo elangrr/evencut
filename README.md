@@ -73,3 +73,7 @@ More in [web/README.md](web/README.md).
 ## Folders
 
 `contracts/evencut` (contract and tests), `web` (site and demo), `scripts`, `docs`, `tools/docker` (build container).
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The two fonts in `web/src/fonts` are under the SIL Open Font License, included there.
