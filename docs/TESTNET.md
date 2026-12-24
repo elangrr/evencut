@@ -48,7 +48,7 @@ At the end the contract holds 0. Ana has 7,500, Ben 5,080 and Citra 3,520.
 - Account contract: [`CBMPVNSHVU7IFZMKSVQ5GOD5XKTU27R6OPCU4MBCNRT2KPFEH7T6CGDJ`](https://stellar.expert/explorer/testnet/contract/CBMPVNSHVU7IFZMKSVQ5GOD5XKTU27R6OPCU4MBCNRT2KPFEH7T6CGDJ)
 - Test dollar contract: [`CDBB7V7G7FDHS3BY62V7XATVRROVGM6RZJUXTLH3BROFD4RLCEJNVQ37`](https://stellar.expert/explorer/testnet/contract/CDBB7V7G7FDHS3BY62V7XATVRROVGM6RZJUXTLH3BROFD4RLCEJNVQ37)
 
-Ana offers 2,000 and Ben does not answer. The answer window is one hour, the shortest allowed, and the deadline is 2026-12-24 04:59:49 UTC. After that, `scripts/finish-timeout` ends the offer, pays both people and adds those transactions to this table.
+Ana offers 2,000 and Ben does not answer. The answer window is one hour, the shortest allowed, and the deadline is 2026-12-24 04:59:49 UTC. After that, `scripts/finish-timeout` ended the offer and paid both people.
 
 | Step | Transaction |
 |---|---|
@@ -60,3 +60,6 @@ Ana offers 2,000 and Ben does not answer. The answer window is one hour, the sho
 | Ben joins | [`06d1d52b…`](https://stellar.expert/explorer/testnet/tx/06d1d52b1f3b309c5b86eb6b37a23d7c71a510dbabeb44c8dee8455e86600af2) |
 | A customer pays 1,000 | [`2e6d983d…`](https://stellar.expert/explorer/testnet/tx/2e6d983dde56514f3a1944cc6c5f57e31efd35e3a9ffb1ed9adf15af3f63595d) |
 | Ana offers 2,000 | [`c3b01e8a…`](https://stellar.expert/explorer/testnet/tx/c3b01e8aee629590f220e0ba1a554e5eaecb15a50993f9170287fdbdd952e78d) |
+| Anyone ends the offer after the deadline, which counts as selling | [`5489934a…`](https://stellar.expert/explorer/testnet/tx/5489934a98c425a7e371352e869b40faaa97284ef93e8095486a38078c5b6736) |
+| Ben is paid 2,500: the price and his half of the 1,000 | [`eb7287a0…`](https://stellar.expert/explorer/testnet/tx/eb7287a020c1705bbd6c60d7f3d2bfe96faad903589c0c80c2bb5165456df69c) |
+| Ana is paid 500, her half of the 1,000. She owns the account | [`8613ec79…`](https://stellar.expert/explorer/testnet/tx/8613ec79e80d7a8c16d45c897e1a395048cb1984f25c2733f3364595b72f56de) |
