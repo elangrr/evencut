@@ -25,9 +25,12 @@ pub use error::Error;
 pub use types::{Info, Payment, Pledge, State, Terms};
 use types::{Lien, Offer};
 
-const MIN_WINDOW: u64 = 60;
+const MIN_WINDOW: u64 = 60 * 60;
 const MAX_WINDOW: u64 = 90 * 24 * 60 * 60;
 const MAX_SHARE_BPS: u32 = 10_000;
+/// Ordinary Stellar accounts cannot hold more than an `i64`. After a buy the
+/// offerer is owed twice the price plus half of the joint money, in one claim.
+const MAX_PRICE: i128 = i64::MAX as i128 / 4;
 
 #[contract]
 pub struct EvenCut;
@@ -173,8 +176,7 @@ impl EvenCut {
         account.require_state(State::Active)?;
         let answerer = account.other_owner(&by)?;
         by.require_auth();
-        // Above half of the largest number, buying could never work.
-        ensure(price > 0 && price <= i128::MAX / 2, Error::InvalidAmount)?;
+        ensure(price > 0 && price <= MAX_PRICE, Error::InvalidAmount)?;
         account.sync()?;
 
         // The joint money is shared out first, so the price is only for the business.
@@ -270,10 +272,13 @@ impl EvenCut {
     }
 
     /// The answerer sells their half at the offered price.
-    pub fn sell(env: Env) -> Result<(), Error> {
+    ///
+    /// Naming `price` keeps a signature for one offer from being used on another.
+    pub fn sell(env: Env, price: i128) -> Result<(), Error> {
         let mut account = Account::load(&env)?;
         let offer = account.answerable_offer()?;
         offer.answerer.require_auth();
+        ensure(price == offer.price, Error::TermsMismatch)?;
         account.sync()?;
 
         account.settle_sale(&offer, false)?;
@@ -283,11 +288,13 @@ impl EvenCut {
 
     /// The answerer buys the offerer's half at the offered price.
     ///
-    /// `terms` names the backer to use and must match their pledge exactly.
-    pub fn buy(env: Env, terms: Option<Terms>) -> Result<(), Error> {
+    /// `price` must be the offer's, as in `sell`. `terms` names the backer to use
+    /// and must match their pledge exactly.
+    pub fn buy(env: Env, price: i128, terms: Option<Terms>) -> Result<(), Error> {
         let mut account = Account::load(&env)?;
         let offer = account.answerable_offer()?;
         offer.answerer.require_auth();
+        ensure(price == offer.price, Error::TermsMismatch)?;
         account.sync()?;
 
         let mut own_part = offer.price;

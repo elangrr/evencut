@@ -1,8 +1,6 @@
 //! The fourteen cheating cases of `docs/TESTS.md`. Each runs the attack.
 
-use soroban_sdk::IntoVal;
-
-use super::world::*;
+use super::{event::Event, world::*};
 use crate::{Error, State};
 
 const DEAL: Deal = Deal {
@@ -17,7 +15,13 @@ fn case_01_offerer_breaks_their_trustline_to_block_a_buy() {
     for line in [Line::Frozen, Line::Full] {
         let w = World::offered(100, 1_000);
         w.set_line(Ana, line);
-        w.ok(Ben, Action::Buy(None));
+        w.ok(
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: None,
+            },
+        );
         assert_eq!(w.info().owner, Some(w.address(Ben)));
         w.refuses(Eve, Action::Claim { who: Ana }, Error::TokenFailed);
         // Her money waits for her.
@@ -102,7 +106,7 @@ fn case_03_old_payment_is_approved_after_an_offer_opens() {
     for (who, approve) in approvals {
         w.refuses(who, approve, Error::WrongState);
     }
-    w.ok(Ben, Action::Sell);
+    w.ok(Ben, Action::Sell { price: 1_000 });
     for (who, approve) in approvals {
         w.refuses(who, approve, Error::WrongState);
     }
@@ -139,7 +143,13 @@ fn case_05_backer_pulls_a_pledge_before_the_offer_ends() {
         w.refuses(Citra, Action::Claim { who: Citra }, Error::NothingOwed);
     }
     w.set_time(START + WINDOW);
-    w.ok(Ben, Action::Buy(Some(DEAL)));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: Some(DEAL),
+        },
+    );
 }
 
 #[test]
@@ -171,15 +181,35 @@ fn case_06_backer_changes_terms_before_the_buy() {
         Deal { cap: 899, ..DEAL },
     ];
     for deal in different {
-        w.refuses(Ben, Action::Buy(Some(deal)), Error::TermsMismatch);
+        w.refuses(
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: Some(deal),
+            },
+            Error::TermsMismatch,
+        );
     }
     let someone_else = Deal {
         backer: Dewi,
         ..DEAL
     };
-    w.refuses(Ben, Action::Buy(Some(someone_else)), Error::PledgeNotFound);
+    w.refuses(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: Some(someone_else),
+        },
+        Error::PledgeNotFound,
+    );
     assert_eq!((w.state(), w.purse(Ben)), (State::Offered, PURSE));
-    w.ok(Ben, Action::Buy(Some(DEAL)));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: Some(DEAL),
+        },
+    );
 }
 
 #[test]
@@ -200,7 +230,13 @@ fn case_07_leaver_withdraws_approves_or_offers_after_settling() {
             price: 1_000,
         },
     );
-    w.ok(Ben, Action::Buy(None));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+    );
     w.pay_in(500);
     assert_eq!(
         w.act(Ana, Action::Withdraw { to: Ana, amount: 1 }),
@@ -272,7 +308,17 @@ fn case_09_lien_is_paid_past_its_cap_or_dodged_with_tiny_payments() {
 
 #[test]
 fn case_10_offer_is_answered_twice_or_answered_and_expired() {
-    let answers = [Action::Sell, Action::Buy(None), Action::Buy(Some(DEAL))];
+    let answers = [
+        Action::Sell { price: 1_000 },
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+        Action::Buy {
+            price: 1_000,
+            terms: Some(DEAL),
+        },
+    ];
     for first in answers {
         let w = World::offered(0, 1_000);
         w.ok(Citra, Action::Pledge(DEAL));
@@ -288,28 +334,62 @@ fn case_10_offer_is_answered_twice_or_answered_and_expired() {
     let w = World::offered(0, 1_000);
     w.pass_deadline();
     w.ok(Eve, Action::Expire);
-    for second in [Action::Sell, Action::Buy(None), Action::Expire] {
+    for second in [
+        Action::Sell { price: 1_000 },
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+        Action::Expire,
+    ] {
         w.refuses(Ben, second, Error::WrongState);
     }
 }
 
 #[test]
 fn case_11_someone_claims_another_persons_money() {
+    // Eve may call `claim` for the others, signed or not, and every unit goes to them.
+    for signer in [Some(Eve), None] {
+        let w = World::offered(100, 1_000);
+        w.ok(Ben, Action::Sell { price: 1_000 });
+        w.refuses(Eve, Action::Claim { who: Eve }, Error::NothingOwed);
+        for (who, amount) in [(Ben, 1_050), (Ana, 50)] {
+            let before = EVERYONE.map(|person| (w.purse(person), w.owed(person)));
+            let claim = Action::Claim { who };
+            let outcome = match signer {
+                Some(signer) => w.act(signer, claim),
+                None => w.act_unsigned(claim),
+            };
+            assert_eq!(outcome, Ok(()));
+            w.published(&[Event::Claimed { who, amount }]);
+            for (person, (purse, owed)) in EVERYONE.into_iter().zip(before) {
+                let paid = if person == who { amount } else { 0 };
+                let now = (w.purse(person), w.owed(person));
+                assert_eq!(now, (purse + paid, owed - paid), "{person:?}");
+            }
+        }
+        assert_eq!(w.held(), 0);
+    }
+
+    // If Ben cannot be paid, nobody is paid instead.
     let w = World::offered(100, 1_000);
-    w.ok(Ben, Action::Sell);
-    // `claim` has no destination, so the money can only go to the person it belongs to.
-    w.refuses(Eve, Action::Claim { who: Eve }, Error::NothingOwed);
-    w.ok(Eve, Action::Claim { who: Ben });
-    assert_eq!((w.purse(Eve), w.purse(Ben)), (PURSE, PURSE + 1_050));
-    // Adding a destination of one's own is not accepted.
-    let args = (w.address(Ana), w.address(Eve)).into_val(&w.env);
-    assert_eq!(w.call(Eve, "claim", args), UNSIGNED);
-    assert_eq!((w.purse(Eve), w.owed(Ana)), (PURSE, 50));
+    w.ok(Ben, Action::Sell { price: 1_000 });
+    w.set_line(Ben, Line::Frozen);
+    let (held, eve) = (w.held(), w.purse(Eve));
+    w.refuses(Eve, Action::Claim { who: Ben }, Error::TokenFailed);
+    assert_eq!((w.held(), w.purse(Eve), w.owed(Ben)), (held, eve, 1_050));
 }
 
 #[test]
 fn case_12_money_arrives_just_before_settling() {
-    for ending in [Action::Sell, Action::Buy(None), Action::Expire] {
+    for ending in [
+        Action::Sell { price: 1_000 },
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+        Action::Expire,
+    ] {
         let w = World::offered(0, 1_000);
         if ending == Action::Expire {
             w.pass_deadline();
@@ -318,7 +398,7 @@ fn case_12_money_arrives_just_before_settling() {
         w.ok(Ben, ending);
         // It was earned together, so it is shared, with the odd unit to the answerer.
         let (ana, ben) = match ending {
-            Action::Buy(_) => (2_000 + 50, 51),
+            Action::Buy { .. } => (2_000 + 50, 51),
             _ => (50, 1_000 + 51),
         };
         assert_eq!((w.owed(Ana), w.owed(Ben)), (ana, ben), "{ending:?}");
@@ -356,7 +436,13 @@ fn case_14_smallest_amounts_lose_nothing() {
     };
     w.ok(Citra, Action::Pledge(tiny));
     w.pay_in(1);
-    w.ok(Ben, Action::Buy(Some(tiny)));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1,
+            terms: Some(tiny),
+        },
+    );
     w.pay_in(1);
     w.ok(Eve, Action::Sync);
     assert_eq!((w.owed(Ana), w.owed(Ben), w.owed(Citra)), (2, 2, 1));
@@ -368,7 +454,7 @@ fn case_14_smallest_amounts_lose_nothing() {
 
 #[test]
 fn case_14_largest_amounts_do_not_overflow_or_freeze_the_account() {
-    let price = i128::MAX / 2;
+    let price = i128::from(i64::MAX) / 4;
     let w = World::with_contract_wallets();
     w.mint(&w.address(Ana), price);
     w.mint(&w.address(Ben), price);
@@ -382,11 +468,16 @@ fn case_14_largest_amounts_do_not_overflow_or_freeze_the_account() {
         ..DEAL
     };
     w.ok(Citra, Action::Pledge(deal));
-    w.ok(Ben, Action::Buy(Some(deal)));
-    // Both halves together are one below the largest number.
-    assert_eq!(w.owed(Ana), i128::MAX - 1);
+    w.ok(
+        Ben,
+        Action::Buy {
+            price,
+            terms: Some(deal),
+        },
+    );
+    assert_eq!(w.owed(Ana), 2 * price);
     w.ok(Eve, Action::Claim { who: Ana });
-    assert_eq!((w.purse(Ana), w.held()), (i128::MAX - 1, 0));
+    assert_eq!((w.purse(Ana), w.held()), (2 * price, 0));
 
     // Income so large that `income * share` would not fit.
     w.mint(&w.contract, i128::MAX);
@@ -406,7 +497,13 @@ fn case_14_largest_amounts_do_not_overflow_or_freeze_the_account() {
         ..DEAL
     };
     w.ok(Citra, Action::Pledge(deal));
-    w.ok(Ben, Action::Buy(Some(deal)));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1,
+            terms: Some(deal),
+        },
+    );
     w.ok(Eve, Action::Claim { who: Ana });
     w.mint(&w.contract, i128::MAX);
     w.ok(Eve, Action::Sync);
@@ -420,4 +517,56 @@ fn case_14_largest_amounts_do_not_overflow_or_freeze_the_account() {
             amount: i128::MAX - share,
         },
     );
+}
+
+#[test]
+fn case_14_the_largest_price_works_for_ordinary_accounts() {
+    let price = i128::from(i64::MAX) / 4;
+    let offered = || {
+        let w = World::active(0);
+        w.set_purse(Ana, price);
+        w.set_purse(Ben, price);
+        w.set_purse(Citra, price);
+        w.pay_in(PURSE);
+        w.refuses(
+            Ana,
+            Action::Offer {
+                by: Ana,
+                price: price + 1,
+            },
+            Error::InvalidAmount,
+        );
+        w.ok(Ana, Action::Offer { by: Ana, price });
+        w
+    };
+    let deal = Deal {
+        amount: price,
+        cap: price,
+        ..DEAL
+    };
+    for terms in [None, Some(deal)] {
+        let w = offered();
+        w.ok(Citra, Action::Pledge(deal));
+        w.ok(Ben, Action::Buy { price, terms });
+        w.ok(Eve, Action::Claim { who: Ana });
+        assert_eq!(w.purse(Ana), 2 * price + PURSE / 2);
+        w.ok(Eve, Action::Claim { who: Ben });
+        if terms.is_none() {
+            w.ok(Citra, Action::Unpledge { backer: Citra });
+        }
+        assert_eq!(w.held(), 0);
+    }
+    for timed_out in [false, true] {
+        let w = offered();
+        if timed_out {
+            w.pass_deadline();
+            w.ok(Eve, Action::Expire);
+        } else {
+            w.ok(Ben, Action::Sell { price });
+        }
+        w.ok(Eve, Action::Claim { who: Ben });
+        w.ok(Eve, Action::Claim { who: Ana });
+        assert_eq!(w.purse(Ben), 2 * price + PURSE / 2);
+        assert_eq!((w.purse(Ana), w.held()), (PURSE / 2, 0));
+    }
 }

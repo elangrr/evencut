@@ -1,17 +1,14 @@
 //! Every function: what it does, in every state, by every caller, and on both
 //! sides of the deadline.
 
-use std::{string::String, vec, vec::Vec as StdVec};
+use std::{vec, vec::Vec as StdVec};
 
 use soroban_sdk::{
-    testutils::{
-        storage::{Instance as _, Persistent as _},
-        Events as _,
-    },
-    xdr, IntoVal,
+    testutils::storage::{Instance as _, Persistent as _},
+    IntoVal,
 };
 
-use super::world::*;
+use super::{event::Event, world::*};
 use crate::{Error, EvenCut, Payment, Pledge, State};
 
 const DEAL: Deal = Deal {
@@ -58,7 +55,7 @@ fn world_in(state: State) -> World {
     if state == State::Offered {
         return w;
     }
-    w.ok(Ben, Action::Sell);
+    w.ok(Ben, Action::Sell { price: 1_000 });
     w.pay_in(100);
     w
 }
@@ -88,9 +85,23 @@ fn guarded_actions() -> StdVec<(State, Who, Action)> {
                 ..DEAL
             }),
         ),
-        (State::Offered, Ben, Action::Sell),
-        (State::Offered, Ben, Action::Buy(None)),
-        (State::Offered, Ben, Action::Buy(Some(DEAL))),
+        (State::Offered, Ben, Action::Sell { price: 1_000 }),
+        (
+            State::Offered,
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: None,
+            },
+        ),
+        (
+            State::Offered,
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: Some(DEAL),
+            },
+        ),
         (State::Settled, Citra, Action::Unpledge { backer: Citra }),
         (State::Settled, Ana, Action::Withdraw { to: Ana, amount: 1 }),
     ]
@@ -178,7 +189,17 @@ fn a_signature_covers_the_exact_details() {
     });
     assert_eq!(w.act_with_signature_for(Dewi, signed, changed), UNSIGNED);
     assert_eq!(
-        w.act_with_signature_for(Ben, Action::Buy(None), Action::Buy(Some(DEAL))),
+        w.act_with_signature_for(
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: None
+            },
+            Action::Buy {
+                price: 1_000,
+                terms: Some(DEAL)
+            }
+        ),
         UNSIGNED
     );
 
@@ -205,9 +226,21 @@ fn anyone_can_expire_claim_and_sync_without_signing() {
 #[test]
 fn the_deadline_is_the_last_second_to_answer() {
     let answers = [
-        (Ben, Action::Sell),
-        (Ben, Action::Buy(None)),
-        (Ben, Action::Buy(Some(DEAL))),
+        (Ben, Action::Sell { price: 1_000 }),
+        (
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: None,
+            },
+        ),
+        (
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: Some(DEAL),
+            },
+        ),
         (
             Dewi,
             Action::Pledge(Deal {
@@ -232,7 +265,8 @@ fn the_deadline_is_the_last_second_to_answer() {
 
 #[test]
 fn opening_checks_the_people_and_the_window() {
-    const DAY: u64 = 86_400;
+    const HOUR: u64 = 3_600;
+    const DAY: u64 = 24 * HOUR;
     let w = World::new();
     let open = |founder: &_, partner: &_, window| {
         w.env.as_contract(&w.contract, || {
@@ -246,13 +280,13 @@ fn opening_checks_the_people_and_the_window() {
         })
     };
     let (ana, ben) = (w.address(Ana), w.address(Ben));
-    assert_eq!(open(&ana, &ana, 60), Err(Error::InvalidOwner));
-    assert_eq!(open(&w.contract, &ben, 60), Err(Error::InvalidOwner));
-    assert_eq!(open(&ana, &w.contract, 60), Err(Error::InvalidOwner));
-    for window in [0, 59, 90 * DAY + 1, u64::MAX] {
+    assert_eq!(open(&ana, &ana, HOUR), Err(Error::InvalidOwner));
+    assert_eq!(open(&w.contract, &ben, HOUR), Err(Error::InvalidOwner));
+    assert_eq!(open(&ana, &w.contract, HOUR), Err(Error::InvalidOwner));
+    for window in [0, HOUR - 1, 90 * DAY + 1, u64::MAX] {
         assert_eq!(open(&ana, &ben, window), Err(Error::InvalidWindow));
     }
-    for window in [60, 90 * DAY] {
+    for window in [HOUR, 90 * DAY] {
         w.env
             .register(EvenCut, (&ana, &ben, w.asset.address(), window));
         let signers: StdVec<_> = w.env.auths().into_iter().map(|(who, _)| who).collect();
@@ -342,7 +376,7 @@ fn amounts_and_terms_are_checked() {
             Error::InvalidAmount,
         );
     }
-    for price in [i128::MAX / 2 + 1, i128::MAX] {
+    for price in [i128::from(i64::MAX) / 4 + 1, i128::MAX] {
         w.refuses(Ana, Action::Offer { by: Ana, price }, Error::InvalidAmount);
     }
     // More than she has.
@@ -461,7 +495,13 @@ fn pledges_can_be_read_until_used() {
         })
     );
     w.refuses(Citra, Action::Pledge(DEAL), Error::PledgeExists);
-    w.ok(Ben, Action::Buy(Some(DEAL)));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: Some(DEAL),
+        },
+    );
     assert_eq!(w.client().pledge_of(&w.address(Citra)), None);
     let info = w.info();
     assert_eq!(
@@ -483,60 +523,130 @@ fn claiming_nothing_is_refused() {
     w.refuses(Ana, Action::Reclaim, Error::NothingOwed);
 }
 
-/// The names of the events our contract published in the last call.
-fn event_names(w: &World) -> StdVec<String> {
-    let events = w.env.events().all().filter_by_contract(&w.contract);
-    events
-        .events()
-        .iter()
-        .map(|event| {
-            let xdr::ContractEventBody::V0(body) = &event.body;
-            match &body.topics[0] {
-                xdr::ScVal::Symbol(name) => name.to_utf8_string_lossy(),
-                other => panic!("unexpected topic {other:?}"),
-            }
-        })
-        .collect()
-}
-
 #[test]
-fn every_state_change_publishes_its_event() {
-    let names = [
-        "joined",
-        "reclaimed",
-        "payment_proposed",
-        "payment_approved",
-        "payment_cancelled",
-        "offered",
-        "pledged",
-        "settled",
-        "settled",
-        "settled",
-        "unpledged",
-        "withdrawn",
+fn every_event_says_exactly_what_happened() {
+    let deadline = START + WINDOW;
+    let pledge = Deal {
+        backer: Dewi,
+        ..DEAL
+    };
+    let bought = |backer| Event::Settled {
+        owner: Ben,
+        leaver: Ana,
+        price: 1_000,
+        backer,
+        timed_out: false,
+    };
+    let sold = |timed_out| Event::Settled {
+        owner: Ana,
+        leaver: Ben,
+        price: 1_000,
+        backer: None,
+        timed_out,
+    };
+    let (id, to, amount) = (0, Shop, 10);
+    let expected = [
+        Event::Joined,
+        Event::Reclaimed { amount: 100 },
+        Event::PaymentProposed {
+            id: 1,
+            by: Ana,
+            to,
+            amount,
+        },
+        Event::PaymentApproved {
+            id,
+            by: Ben,
+            to,
+            amount,
+        },
+        Event::PaymentCancelled { id, by: Ben },
+        Event::Offered {
+            offerer: Ben,
+            price: 5,
+            deadline,
+        },
+        Event::Pledged(pledge),
+        sold(false),
+        bought(None),
+        bought(Some(Citra)),
+        Event::Unpledged {
+            backer: Citra,
+            amount: 600,
+        },
+        Event::Withdrawn { to: Ana, amount: 1 },
     ];
-    for ((state, signer, action), name) in guarded_actions().into_iter().zip(names) {
+    let actions = guarded_actions();
+    assert_eq!(actions.len(), expected.len());
+    for ((state, signer, action), event) in actions.into_iter().zip(expected) {
         let w = world_in(state);
         w.ok(Eve, Action::Sync);
         w.ok(signer, action);
-        assert_eq!(event_names(&w), [name], "{action:?}");
+        w.published(&[event]);
     }
+
     let w = world_in(State::Offered);
+    w.published(&[Event::Pledged(DEAL)]);
     w.pay_in(5);
-    w.ok(Eve, Action::Sync);
-    assert_eq!(event_names(&w), ["income_booked"]);
+    w.published(&[]);
     w.pass_deadline();
     w.ok(Eve, Action::Expire);
-    assert_eq!(event_names(&w), ["settled"]);
+    let income = Event::IncomeBooked {
+        amount: 5,
+        to_backer: 0,
+    };
+    w.published(&[income, sold(true)]);
     w.ok(Eve, Action::Claim { who: Ben });
-    assert_eq!(event_names(&w), ["claimed"]);
+    // Half of 100, the odd unit of 5 and the price.
+    w.published(&[Event::Claimed {
+        who: Ben,
+        amount: 50 + 3 + 1_000,
+    }]);
+    w.refuses(Eve, Action::Claim { who: Ben }, Error::NothingOwed);
+    w.published(&[]);
+}
 
-    w.env.register(
-        EvenCut,
-        (w.address(Ana), w.address(Ben), w.asset.address(), WINDOW),
-    );
-    let opened = w.env.events().all();
-    assert_eq!(opened.events().len(), 1);
+#[test]
+fn opening_needs_the_founders_own_signature() {
+    const HOUR: u64 = 3_600;
+    let w = World::new();
+    let people = [Ana, Ben];
+    assert_eq!(w.open(None, people, HOUR), None, "nobody signed");
+    for (signer, signed_people, signed_window) in [
+        (Ben, people, HOUR),
+        (Eve, people, HOUR),
+        // Ana signed, but for something else.
+        (Ana, [Ana, Eve], HOUR),
+        (Ana, people, 2 * HOUR),
+    ] {
+        let signed = Some((signer, signed_people, signed_window));
+        assert_eq!(w.open(signed, people, HOUR), None, "{signed:?}");
+    }
+    let opened = w.open(Some((Ana, people, HOUR)), people, HOUR);
+    let opened = opened.expect("Ana's own signature is enough");
+    w.published_by(&opened, &[Event::Opened { window: HOUR }], "");
+}
+
+#[test]
+fn an_answer_names_the_price_it_is_for() {
+    for wrong in [0, -1_000, 999, 1_001, i128::MAX] {
+        let w = world_in(State::Offered);
+        let before = (w.info(), w.everyones_money());
+        let sell = |price| Action::Sell { price };
+        let buy = |price, terms| Action::Buy { price, terms };
+        for action in [sell(wrong), buy(wrong, None), buy(wrong, Some(DEAL))] {
+            w.refuses(Ben, action, Error::TermsMismatch);
+        }
+        // A signature for another price is no use for the real one either.
+        for (signed, action) in [
+            (sell(wrong), sell(1_000)),
+            (buy(wrong, None), buy(1_000, None)),
+            (buy(wrong, Some(DEAL)), buy(1_000, Some(DEAL))),
+        ] {
+            assert_eq!(w.act_with_signature_for(Ben, signed, action), UNSIGNED);
+        }
+        assert_eq!((w.info(), w.everyones_money()), before);
+    }
 }
 
 #[test]

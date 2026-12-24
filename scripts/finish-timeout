@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Ends the unanswered testnet offer in docs/TESTNET.md once its deadline has passed,
+# pays both people what they are owed and adds the transactions to that page.
+# Safe to run again: steps that are already done are skipped.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+grep -qs '^DEPLOYER_SECRET=' .env.local || {
+  echo "No testnet key in .env.local. Run scripts/deploy-testnet first." >&2
+  exit 1
+}
+
+# Anyone may end an expired offer and trigger a claim, so our own key can sign.
+# The key is read inside the container, so it is never part of a command line.
+exec ./dev bash -c '
+  set -euo pipefail
+  page=docs/TESTNET.md
+  link=https://stellar.expert/explorer/testnet/tx
+  STELLAR_ACCOUNT=$(sed -n "s/^DEPLOYER_SECRET=//p" .env.local)
+  export STELLAR_ACCOUNT STELLAR_NETWORK=testnet
+  contract=$(sed -n "/^## Timeout/,\$p" "$page" | grep -oE "\bC[A-Z2-7]{55}\b" | head -n 1)
+  log=$(mktemp)
+
+  read_only() {
+    stellar contract invoke --send no --id "$contract" -- "$@" 2>"$log" || { cat "$log" >&2; exit 1; }
+  }
+  # Sends one call and adds its transaction to the table that ends the page.
+  record() {
+    local step=$1 hash; shift
+    stellar contract invoke --send yes --id "$contract" -- "$@" >/dev/null 2>"$log" \
+      || { cat "$log" >&2; exit 1; }
+    hash=$(grep -oE "\b[0-9a-f]{64}\b" "$log" | tail -n 1) \
+      || { echo "Done, but no transaction hash found for: $step" >&2; exit 1; }
+    printf "| %s | [\`%s…\`](%s/%s) |\n" "$step" "${hash:0:8}" "$link" "$hash" >>"$page"
+    echo "$step: $link/$hash"
+  }
+
+  info=$(read_only info)
+  deadline=$(jq -r .deadline <<<"$info")
+  if [ "$(jq -r .state <<<"$info")" = 2 ]; then
+    if [ "$(date +%s)" -le "$deadline" ]; then
+      echo "Too early. The offer can be ended after $(date -u -d "@$deadline" "+%F %T") UTC." >&2
+      exit 1
+    fi
+    record "Anyone ends the offer after the deadline" expire
+  fi
+
+  for role in partner founder; do
+    who=$(jq -r ".$role" <<<"$info")
+    name=Ben; [ $role = founder ] && name=Ana
+    owed=$(read_only owed --who "$who" | tr -d "\"")
+    if [ "$owed" != 0 ]; then
+      record "$name is paid $((owed / 10000000))" claim --who "$who"
+    fi
+  done
+
+  read_only info | jq "{state, cash, locked, pledged, owed, founder, owner}"
+'

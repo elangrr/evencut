@@ -8,7 +8,7 @@ use soroban_sdk::{
     testutils::{EnvTestConfig, IssuerFlags, Ledger as _, MockAuthContract, StellarAssetContract},
     token::{StellarAssetClient, TokenClient},
     xdr::{self, WriteXdr},
-    Address, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
+    Address, BytesN, ContractExecutable, Env, IntoVal, Symbol, TryFromVal, Val, Vec,
 };
 
 use crate::{storage, Error, EvenCut, EvenCutClient, Info, State, Terms};
@@ -74,8 +74,13 @@ pub enum Action {
     Unpledge {
         backer: Who,
     },
-    Sell,
-    Buy(Option<Deal>),
+    Sell {
+        price: i128,
+    },
+    Buy {
+        price: i128,
+        terms: Option<Deal>,
+    },
     Expire,
     Claim {
         who: Who,
@@ -144,15 +149,26 @@ pub struct World {
 impl World {
     /// Everyone has a real Stellar account. The account is open, and Ben has not joined.
     pub fn new() -> Self {
-        Self::build(true)
+        Self::with(WINDOW, &[])
+    }
+
+    /// As `new`, but with this answer window, and some people who never opened a trustline.
+    pub fn with(window: u64, without_line: &[Who]) -> Self {
+        let world = Self::build(true, window);
+        for who in EVERYONE {
+            if !without_line.contains(&who) {
+                world.write_trustline(who, PURSE, i64::MAX.into(), true);
+            }
+        }
+        world
     }
 
     /// Everyone uses a contract wallet, whose balance may exceed 64 bits.
     pub fn with_contract_wallets() -> Self {
-        Self::build(false)
+        Self::build(false, WINDOW)
     }
 
-    fn build(real_accounts: bool) -> Self {
+    fn build(real_accounts: bool, window: u64) -> Self {
         let env = Env::new_with_config(EnvTestConfig {
             capture_snapshot_at_drop: false,
         });
@@ -186,22 +202,16 @@ impl World {
                 &people[Ana as usize].address,
                 &people[Ben as usize].address,
                 asset.address(),
-                WINDOW,
+                window,
             ),
         );
-        let world = Self {
+        Self {
             env,
             asset,
             contract,
             people,
             nonce: Cell::new(1),
-        };
-        if real_accounts {
-            for who in EVERYONE {
-                world.write_trustline(who, PURSE, i64::MAX as i128, true);
-            }
         }
-        world
     }
 
     /// Ben has joined and the account holds `cash`, not yet booked.
@@ -223,7 +233,13 @@ impl World {
     pub fn bought_with(deal: Deal) -> Self {
         let world = Self::offered(0, 1_000);
         world.ok(deal.backer, Action::Pledge(deal));
-        world.ok(Ben, Action::Buy(Some(deal)));
+        world.ok(
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: Some(deal),
+            },
+        );
         world
     }
 
@@ -281,6 +297,48 @@ impl World {
         self.run(Some(self.sign(signer, &call)), call)
     }
 
+    /// Opens a second account the way the network does, with real signature checks.
+    ///
+    /// `signed` holds who signs and the people and window they sign for.
+    pub fn open(
+        &self,
+        signed: Option<(Who, [Who; 2], u64)>,
+        [founder, partner]: [Who; 2],
+        window: u64,
+    ) -> Option<Address> {
+        let salt = BytesN::from_array(&self.env, &[self.nonce.get() as u8; 32]);
+        let code = self.env.upload(EvenCut);
+        let args = |[founder, partner]: [Who; 2], window: u64| -> Vec<Val> {
+            let token = self.asset.address();
+            (self.address(founder), self.address(partner), token, window).into_val(&self.env)
+        };
+        let args_used = args([founder, partner], window);
+        // Any contract may act as the deployer, so only the constructor asks for a signature.
+        let deploy = || {
+            let deployer = self.env.deployer().with_current_contract(salt.clone());
+            (deployer.deployed_address(), deployer)
+        };
+        let target = self.env.as_contract(&self.contract, || deploy().0);
+        let signature = signed.map(|(signer, people, window)| {
+            let call = Call {
+                target: target.clone(),
+                function: "__constructor",
+                args: args(people, window),
+                pulled: 0,
+            };
+            self.sign(signer, &call)
+        });
+        self.env.set_auths(signature.as_slice());
+        let opened = self
+            .env
+            .try_as_contract::<_, soroban_sdk::Error>(&self.contract, || {
+                deploy()
+                    .1
+                    .deploy_contract(ContractExecutable::Wasm(code), args_used)
+            });
+        opened.ok()
+    }
+
     fn run(&self, signature: Option<xdr::SorobanAuthorizationEntry>, call: Call) -> Outcome {
         self.env.set_auths(signature.as_slice());
         let result = self.env.try_invoke_contract::<Val, Error>(
@@ -314,8 +372,8 @@ impl World {
                 deal.amount,
             ),
             Action::Unpledge { backer } => ("unpledge", (at(backer),).into_val(env), 0),
-            Action::Sell => ("sell", Vec::new(env), 0),
-            Action::Buy(deal) => {
+            Action::Sell { price } => ("sell", (price,).into_val(env), 0),
+            Action::Buy { price, terms: deal } => {
                 let terms = deal.map(|deal| Terms {
                     backer: at(deal.backer),
                     amount: deal.amount,
@@ -323,8 +381,11 @@ impl World {
                     cap: deal.cap,
                 });
                 let backed = deal.map_or(0, |deal| deal.amount);
-                let price = self.info().price;
-                ("buy", (terms,).into_val(env), price.saturating_sub(backed))
+                (
+                    "buy",
+                    (price, terms).into_val(env),
+                    price.saturating_sub(backed),
+                )
             }
             Action::Expire => ("expire", Vec::new(env), 0),
             Action::Claim { who } => ("claim", (at(who),).into_val(env), 0),
@@ -501,6 +562,11 @@ impl World {
             Line::Frozen => self.write_trustline(who, balance, i64::MAX as i128, false),
             Line::Full => self.write_trustline(who, balance, balance, true),
         }
+    }
+
+    /// Gives `who` this many tokens in a working trustline.
+    pub fn set_purse(&self, who: Who, amount: i128) {
+        self.write_trustline(who, amount, i64::MAX.into(), true);
     }
 
     /// Makes `who` a new account that has never had a trustline.

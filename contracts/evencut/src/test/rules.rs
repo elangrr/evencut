@@ -1,7 +1,7 @@
 //! The seven rules of `docs/CONTRACT.md`. Each has a test that it holds and a
 //! test that tries to break it. The random-action test checks them all again.
 
-use super::world::*;
+use super::{event::Event, world::*};
 use crate::{Error, Info, State};
 
 fn deal(amount: i128, share_bps: u32, cap: i128) -> Deal {
@@ -81,7 +81,13 @@ fn rule_1_holds_through_a_whole_life() {
                 amount: 33,
             },
         ),
-        (Ben, Action::Buy(Some(deal))),
+        (
+            Ben,
+            Action::Buy {
+                price: 1_000,
+                terms: Some(deal),
+            },
+        ),
         (Dewi, Action::Unpledge { backer: Dewi }),
         (
             Shop,
@@ -180,7 +186,7 @@ fn rule_2_one_owner_alone_moves_nothing() {
         },
         Action::Claim { who: Ana },
         Action::Reclaim,
-        Action::Sell,
+        Action::Sell { price: 1_000 },
         Action::Expire,
         Action::Unpledge { backer: Ana },
     ];
@@ -196,19 +202,46 @@ fn rule_2_one_owner_alone_moves_nothing() {
 fn rule_3_the_seller_gets_the_price_and_the_buyer_pays_it() {
     // Ben sells to Ana.
     let w = World::offered(0, 1_000);
-    w.ok(Ben, Action::Sell);
+    w.ok(Ben, Action::Sell { price: 1_000 });
+    w.published(&[Event::Settled {
+        owner: Ana,
+        leaver: Ben,
+        price: 1_000,
+        backer: None,
+        timed_out: false,
+    }]);
     assert_eq!((w.owed(Ana), w.owed(Ben)), (0, 1_000));
     assert_eq!(w.purse(Ana), PURSE - 1_000);
 
     // Ben buys alone.
     let w = World::offered(0, 1_000);
-    w.ok(Ben, Action::Buy(None));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+    );
+    w.published(&[Event::Settled {
+        owner: Ben,
+        leaver: Ana,
+        price: 1_000,
+        backer: None,
+        timed_out: false,
+    }]);
     assert_eq!(w.purse(Ben), PURSE - 1_000);
     assert_eq!((w.owed(Ana), w.owed(Ben)), (2_000, 0));
 
     // Ben buys with a backer. The 2,000 is the price plus Ana's own locked money.
     for amount in [1, 400, 999, 1_000] {
         let w = World::bought_with(deal(amount, 1, 1));
+        w.published(&[Event::Settled {
+            owner: Ben,
+            leaver: Ana,
+            price: 1_000,
+            backer: Some(Citra),
+            timed_out: false,
+        }]);
         assert_eq!(w.purse(Ben), PURSE - (1_000 - amount));
         assert_eq!(w.purse(Citra), PURSE - amount);
         assert_eq!((w.owed(Ana), w.owed(Ben)), (2_000, 0));
@@ -221,7 +254,13 @@ fn rule_3_joint_money_does_not_change_the_price() {
     let w = World::offered(101, 1_000);
     assert_eq!((w.owed(Ana), w.owed(Ben)), (50, 51));
     w.pay_in(3);
-    w.ok(Ben, Action::Buy(None));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+    );
     assert_eq!((w.owed(Ana), w.owed(Ben)), (50 + 1 + 2_000, 51 + 2));
 
     let w = World::active(101);
@@ -233,14 +272,17 @@ fn rule_3_joint_money_does_not_change_the_price() {
         },
     );
     assert_eq!((w.owed(Ana), w.owed(Ben)), (51, 50));
-    w.ok(Ana, Action::Sell);
+    w.ok(Ana, Action::Sell { price: 1_000 });
     assert_eq!((w.owed(Ana), w.owed(Ben)), (1_051, 50));
 
     // Ben cannot pay less by leaning on a pledge that is not there.
     let w = World::offered(0, 1_000);
     w.refuses(
         Ben,
-        Action::Buy(Some(deal(999, 1, 1))),
+        Action::Buy {
+            price: 1_000,
+            terms: Some(deal(999, 1, 1)),
+        },
         Error::PledgeNotFound,
     );
     assert_eq!((w.state(), w.purse(Ben)), (State::Offered, PURSE));
@@ -251,7 +293,13 @@ fn rule_3_joint_money_does_not_change_the_price() {
 #[test]
 fn rule_4_at_any_moment_exactly_one_kind_of_ending_is_allowed() {
     for time in [0, 1, WINDOW - 1, WINDOW, WINDOW + 1, 10 * WINDOW] {
-        for answer in [Action::Sell, Action::Buy(None)] {
+        for answer in [
+            Action::Sell { price: 1_000 },
+            Action::Buy {
+                price: 1_000,
+                terms: None,
+            },
+        ] {
             let try_ending = |signer, action| {
                 let w = World::offered(10, 1_000);
                 w.set_time(START + time);
@@ -267,12 +315,30 @@ fn rule_4_at_any_moment_exactly_one_kind_of_ending_is_allowed() {
 
 #[test]
 fn rule_4_a_settled_account_cannot_be_settled_or_offered_again() {
-    for ending in [Action::Sell, Action::Buy(None), Action::Expire] {
+    for ending in [
+        Action::Sell { price: 1_000 },
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+        Action::Expire,
+    ] {
         let w = World::offered(10, 1_000);
         if ending == Action::Expire {
             w.pass_deadline();
         }
         w.ok(Ben, ending);
+        let bought = matches!(ending, Action::Buy { .. });
+        w.published(&[
+            // Only a buy keeps Ben in.
+            Event::Settled {
+                owner: if bought { Ben } else { Ana },
+                leaver: if bought { Ana } else { Ben },
+                price: 1_000,
+                backer: None,
+                timed_out: ending == Action::Expire,
+            },
+        ]);
         let before = w.info();
         for late in [false, true] {
             if late {
@@ -280,8 +346,11 @@ fn rule_4_a_settled_account_cannot_be_settled_or_offered_again() {
             }
             for who in [Ana, Ben] {
                 for again in [
-                    Action::Sell,
-                    Action::Buy(None),
+                    Action::Sell { price: 1_000 },
+                    Action::Buy {
+                        price: 1_000,
+                        terms: None,
+                    },
                     Action::Expire,
                     Action::Offer { by: who, price: 1 },
                     Action::Join,
@@ -299,12 +368,29 @@ fn rule_4_a_settled_account_cannot_be_settled_or_offered_again() {
 #[test]
 fn rule_5_the_leaver_receives_exactly_what_is_owed() {
     let w = World::offered(100, 1_000);
-    w.ok(Ben, Action::Buy(None));
+    w.ok(
+        Ben,
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+    );
     let owed = w.owed(Ana);
     assert_eq!(owed, 50 + 2_000);
     let before = w.purse(Ana);
     w.pay_in(500);
     w.ok(Ana, Action::Claim { who: Ana });
+    // The new income is booked for Ben in the same call.
+    w.published(&[
+        Event::IncomeBooked {
+            amount: 500,
+            to_backer: 0,
+        },
+        Event::Claimed {
+            who: Ana,
+            amount: 2_050,
+        },
+    ]);
     assert_eq!(w.purse(Ana), before + owed);
     w.refuses(Ana, Action::Claim { who: Ana }, Error::NothingOwed);
     assert_eq!(w.info().cash, 500, "later income is the owner's");
@@ -313,7 +399,17 @@ fn rule_5_the_leaver_receives_exactly_what_is_owed() {
 #[test]
 fn rule_5_the_leaver_has_no_way_back_in() {
     // Both ways round: the offerer leaves, and the answerer leaves.
-    for (ending, owner, leaver) in [(Action::Buy(None), Ben, Ana), (Action::Sell, Ana, Ben)] {
+    for (ending, owner, leaver) in [
+        (
+            Action::Buy {
+                price: 1_000,
+                terms: None,
+            },
+            Ben,
+            Ana,
+        ),
+        (Action::Sell { price: 1_000 }, Ana, Ben),
+    ] {
         let w = World::offered(100, 1_000);
         w.ok(Ben, ending);
         w.ok(leaver, Action::Claim { who: leaver });
@@ -357,7 +453,12 @@ fn rule_6_the_lien_pays_its_share_and_stops_at_the_cap() {
         w.pay_in(income);
         w.ok(Eve, Action::Sync);
         // One fifth, rounded up, until 50 has been paid.
-        expected = (expected + (income + 4) / 5).min(50);
+        let to_backer = ((income + 4) / 5).min(50 - expected);
+        w.published(&[Event::IncomeBooked {
+            amount: income,
+            to_backer,
+        }]);
+        expected += to_backer;
         assert_eq!((w.info().paid, w.owed(Citra)), (expected, expected));
     }
     assert_eq!(expected, 50);
@@ -371,9 +472,15 @@ fn rule_6_the_lien_pays_its_share_and_stops_at_the_cap() {
 fn rule_6_unused_pledges_come_back_in_full_after_every_ending() {
     let used = deal(500, 100, 500);
     for ending in [
-        Action::Sell,
-        Action::Buy(None),
-        Action::Buy(Some(used)),
+        Action::Sell { price: 1_000 },
+        Action::Buy {
+            price: 1_000,
+            terms: None,
+        },
+        Action::Buy {
+            price: 1_000,
+            terms: Some(used),
+        },
         Action::Expire,
     ] {
         let w = World::offered(10, 1_000);
@@ -397,7 +504,12 @@ fn rule_6_unused_pledges_come_back_in_full_after_every_ending() {
             Action::Unpledge { backer: Dewi },
             Error::PledgeNotFound,
         );
-        if ending == Action::Buy(Some(used)) {
+        if ending
+            == (Action::Buy {
+                price: 1_000,
+                terms: Some(used),
+            })
+        {
             w.refuses(
                 Citra,
                 Action::Unpledge { backer: Citra },
@@ -417,7 +529,14 @@ fn rule_6_unused_pledges_come_back_in_full_after_every_ending() {
 fn rule_7_broken_accounts_do_not_block_settling_or_other_claims() {
     let used = deal(1_000, 5_000, 500);
     for line in [Line::Frozen, Line::Full] {
-        for ending in [Action::Sell, Action::Buy(Some(used)), Action::Expire] {
+        for ending in [
+            Action::Sell { price: 1_000 },
+            Action::Buy {
+                price: 1_000,
+                terms: Some(used),
+            },
+            Action::Expire,
+        ] {
             let w = World::offered(100, 1_000);
             w.ok(Citra, Action::Pledge(used));
             w.ok(
@@ -473,7 +592,7 @@ fn rule_7_a_person_without_a_trustline_blocks_only_themselves() {
             price: 500,
         },
     );
-    w.ok(Ben, Action::Sell);
+    w.ok(Ben, Action::Sell { price: 500 });
     w.ok(Ana, Action::Claim { who: Ana });
     w.ok(Ben, Action::Claim { who: Ben });
 }

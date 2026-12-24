@@ -12,7 +12,7 @@ use std::{
     vec::Vec,
 };
 
-use super::{model::Model, world::*};
+use super::{event::Event, model::Model, world::*};
 use crate::{Info, State};
 
 /// One partnership per seed, from `FIRST_SEED` upwards.
@@ -23,6 +23,9 @@ const MIN_CALLS: u64 = 1_000_000;
 /// Every ending must happen, and every function must succeed, this often.
 const MIN_EACH: u64 = 1_000;
 const MAX_THREADS: usize = 12;
+/// The shortest and longest allowed, and what the site offers.
+const WINDOWS: [u64; 5] = [3_600, 3 * DAY, 14 * DAY, 30 * DAY, 90 * DAY];
+const DAY: u64 = 24 * 3_600;
 
 const FUNCTIONS: [&str; 15] = [
     "join",
@@ -71,9 +74,9 @@ impl Tally {
         self.succeeded += 1;
         self.functions[function_index(action)] += 1;
         match action {
-            Action::Sell => self.endings[0] += 1,
-            Action::Buy(None) => self.endings[1] += 1,
-            Action::Buy(Some(_)) => self.endings[2] += 1,
+            Action::Sell { .. } => self.endings[0] += 1,
+            Action::Buy { terms: None, .. } => self.endings[1] += 1,
+            Action::Buy { terms: Some(_), .. } => self.endings[2] += 1,
             Action::Expire => self.endings[3] += 1,
             _ => {}
         }
@@ -90,8 +93,8 @@ fn function_index(action: Action) -> usize {
         Action::Offer { .. } => 5,
         Action::Pledge(_) => 6,
         Action::Unpledge { .. } => 7,
-        Action::Sell => 8,
-        Action::Buy(_) => 9,
+        Action::Sell { .. } => 8,
+        Action::Buy { .. } => 9,
         Action::Expire => 10,
         Action::Claim { .. } => 11,
         Action::Withdraw { .. } => 12,
@@ -183,16 +186,29 @@ struct Partnership {
     random: Random,
     world: World,
     model: Model,
+    /// All tokens that exist, in and out of the account.
+    supply: i128,
     settlements: u32,
 }
 
 impl Partnership {
     fn new(seed: u64) -> Self {
+        let mut random = Random(seed);
+        let window = WINDOWS[random.below(WINDOWS.len() as u64) as usize];
+        // The customer always starts with money, so that something can happen.
+        let without_line: Vec<Who> = [Ana, Ben, Citra, Dewi, Eve]
+            .into_iter()
+            .filter(|_| random.chance(15))
+            .collect();
+        let world = World::with(window, &without_line);
+        let at = format!("seed {seed}, opening");
+        world.published_by(&world.contract, &[Event::Opened { window }], &at);
         Self {
             seed,
-            random: Random(seed),
-            world: World::new(),
-            model: Model::new(),
+            random,
+            world,
+            model: Model::new(window, &without_line),
+            supply: PURSE * (6 - without_line.len() as i128),
             settlements: 0,
         }
     }
@@ -233,11 +249,13 @@ impl Partnership {
             None => self.world.act_unsigned(action),
         };
         let succeeded = outcome.is_ok();
-        let after = look(&self.world);
         let at = format!("seed {}, {signer:?} {action:?} -> {outcome:?}", self.seed);
-
         let expected = self.model.apply(signer, action);
         assert_eq!(succeeded, expected, "allowed or not: {at}");
+        // Read before anything else is called. A refused call publishes nothing.
+        let events = &self.model.events;
+        self.world.published_by(&self.world.contract, events, &at);
+        let after = look(&self.world);
         if !succeeded {
             assert_eq!(after, *before, "a refused call changed something: {at}");
         }
@@ -319,7 +337,7 @@ impl Partnership {
             "rule 1: {at}"
         );
         let everyone: i128 = after.purse.iter().sum();
-        assert_eq!(everyone + after.held, 6 * PURSE, "rule 1: {at}");
+        assert_eq!(everyone + after.held, self.supply, "rule 1: {at}");
 
         // 2. Two approvals.
         let left = before.held - after.held;
@@ -346,7 +364,7 @@ impl Partnership {
             let joint = before.info.cash + before.info.unbooked;
             let (offerer_half, answerer_half) = (joint / 2, joint - joint / 2);
             let (offerer_due, answerer_due) = match action {
-                Action::Buy(terms) => {
+                Action::Buy { terms, .. } => {
                     let backed = terms.map_or(0, |deal| deal.amount);
                     let paid = backed - gained(offer.answerer);
                     assert_eq!(paid, offer.price, "rule 3, the buyers pay: {at}");
@@ -387,10 +405,12 @@ impl Partnership {
             let in_time = model_before.now <= offer.deadline;
             match action {
                 Action::Expire => assert_eq!(succeeded, !in_time, "rules 4 and 7: {at}"),
-                Action::Sell if signer == Some(offer.answerer) => {
+                Action::Sell { price }
+                    if price == offer.price && signer == Some(offer.answerer) =>
+                {
                     assert_eq!(succeeded, in_time, "rules 4 and 7: {at}");
                 }
-                Action::Buy(_) if succeeded => assert!(in_time, "rule 4: {at}"),
+                Action::Buy { .. } if succeeded => assert!(in_time, "rule 4: {at}"),
                 _ => {}
             }
         }
@@ -492,7 +512,7 @@ impl Partnership {
 
     fn jump_clock(&mut self) {
         let now = self.model.now;
-        let mut time = now + self.random.below(WINDOW / 2);
+        let mut time = now + self.random.below(self.model.window / 2);
         if let (State::Offered, Some(offer)) = (self.model.state, self.model.offer) {
             // Mostly the two seconds that matter.
             time = match self.random.below(4) {
@@ -581,14 +601,22 @@ impl Partnership {
             State::Offered => {
                 let offer = self.model.offer.unwrap();
                 let answerer = offer.answerer;
+                // Now and then the price is not the offered one.
+                let price = offer.price + i128::from(self.random.chance(5));
                 match roll {
                     0..=29 => {
                         let deal = self.random.deal(offer.price);
                         (deal.backer, Action::Pledge(deal))
                     }
-                    30..=35 => (answerer, Action::Sell),
-                    36..=37 => (answerer, Action::Buy(None)),
-                    38..=49 => (answerer, Action::Buy(self.a_pledge())),
+                    30..=35 => (answerer, Action::Sell { price }),
+                    36..=37 => (answerer, Action::Buy { price, terms: None }),
+                    38..=49 => (
+                        answerer,
+                        Action::Buy {
+                            price,
+                            terms: self.a_pledge(),
+                        },
+                    ),
                     50..=59 => (anyone, Action::Expire),
                     60..=79 => pay_in,
                     80..=94 => claim,
@@ -640,10 +668,14 @@ impl Partnership {
                 ..random.deal(amount)
             }),
             7 => Action::Unpledge { backer: by },
-            8 => Action::Sell,
+            8 => Action::Sell { price: amount },
             9 => {
                 let deal = random.deal(amount);
-                Action::Buy(random.chance(50).then_some(deal))
+                let terms = random.chance(50).then_some(deal);
+                Action::Buy {
+                    price: amount,
+                    terms,
+                }
             }
             10 => Action::Expire,
             11 => Action::Claim { who: by },

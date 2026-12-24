@@ -9,7 +9,7 @@ use soroban_sdk::contracterror;
 pub enum Error {
     /// Founder and partner must be two different people, and not this contract.
     InvalidOwner = 1,
-    /// The answer window must be 60 seconds to 90 days.
+    /// The answer window must be 1 hour to 90 days.
     InvalidWindow = 2,
     /// This action is not possible in the account's current state.
     WrongState = 3,
@@ -37,7 +37,7 @@ pub enum Error {
     PledgeExists = 14,
     /// This backer has no open pledge.
     PledgeNotFound = 15,
-    /// The terms given are not the ones the backer signed.
+    /// The price is not the offer's, or the terms are not the backer's.
     TermsMismatch = 16,
     /// There is nothing to claim.
     NothingOwed = 17,
