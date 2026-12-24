@@ -1,7 +1,7 @@
 import { ERRORS } from "../evencut/abi.ts";
 
 export type ChainErrorCode =
-  | "bad_seq" // someone used this sequence number first
+  | "bad_seq" // another transaction has this sequence number
   | "expired" // never made it into a ledger, and now it can't
   | "refused" // the contract or the network said no
   | "failed" // reached a ledger and failed there

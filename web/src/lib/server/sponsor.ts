@@ -25,7 +25,11 @@ export function findChannel(sponsor: Keypair, address: string): Keypair | undefi
 
 const leasedUntil = new Map<number, number>();
 
-/** Picks a channel this server hasn't handed out in the last few seconds, if there is one. */
+/**
+ * Picks a channel this server hasn't handed out in the last few seconds, if there
+ * is one. Other copies of the server keep their own list, so two visitors can still
+ * get the same channel. The one who loses is given another.
+ */
 export function leaseChannel(sponsor: Keypair, now = Date.now()): Keypair {
   const all = Array.from({ length: CHANNEL_COUNT }, (_, index) => index);
   const free = all.filter((index) => (leasedUntil.get(index) ?? 0) <= now);

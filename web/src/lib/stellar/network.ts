@@ -3,10 +3,11 @@
 import {
   Account,
   type FeeBumpTransaction,
+  Keypair,
   Networks,
   type Transaction,
   TransactionBuilder,
-  type xdr,
+  xdr,
 } from "@stellar/stellar-sdk/base";
 import { Api, assembleTransaction, Server } from "@stellar/stellar-sdk/rpc";
 import { ChainError } from "./errors.ts";
@@ -17,6 +18,13 @@ export const PUBLIC_RPC_URL = "https://soroban-testnet.stellar.org";
 /** How long the network may take to include a transaction before we build a new one. */
 const VALID_SECONDS = 40;
 const POLL_MS = 700;
+/** A transaction normally lands within a ledger, about 5 seconds. After this we check whether it still can. */
+const LATE_MS = 6_000;
+/**
+ * Another transaction has this sequence number. If that one is still waiting,
+ * the network takes ours for a replacement and asks for ten times the fee.
+ */
+const NUMBER_TAKEN: ReadonlySet<string> = new Set(["txBadSeq", "txInsufficientFee"]);
 const INCLUSION_FEE = "100";
 /** Room for the ledger to change between simulating and running. */
 const SPARE_INSTRUCTIONS = 2_000_000;
@@ -112,7 +120,7 @@ export class Network {
       if (sent.status === "PENDING" || sent.status === "DUPLICATE") return this.settle(sent.hash, tx);
       if (sent.status === "ERROR") {
         const reason = resultCode(sent.errorResult);
-        const code = reason === "txBadSeq" ? "bad_seq" : reason === "txTooLate" ? "expired" : "rejected";
+        const code = NUMBER_TAKEN.has(reason) ? "bad_seq" : reason === "txTooLate" ? "expired" : "rejected";
         throw new ChainError(code, reason, { hash: sent.hash });
       }
       if (sent.latestLedgerCloseTime > maxTime(tx)) throw new ChainError("expired", "network busy");
@@ -122,17 +130,33 @@ export class Network {
   }
 
   private async settle(hash: string, tx: Signed): Promise<Receipt> {
+    const late = Date.now() + LATE_MS;
     for (;;) {
       await sleep(POLL_MS);
+      const passed = Date.now() > late ? await this.ledgerPast(tx) : undefined;
       const found = await this.call(() => this.rpc.getTransaction(hash));
       if (found.status === Api.GetTransactionStatus.SUCCESS) return { hash, ledger: found.ledger };
       if (found.status === Api.GetTransactionStatus.FAILED) {
         throw new ChainError("failed", resultCode(found.resultXdr), { hash, ledger: found.ledger });
       }
+      // This server has reached that ledger and doesn't know our transaction, so another one took its number.
+      if (passed !== undefined && found.latestLedger >= passed) {
+        throw new ChainError("bad_seq", "another transaction took this number", { hash });
+      }
       if (found.latestLedgerCloseTime > maxTime(tx)) {
         throw new ChainError("expired", "not included in time", { hash });
       }
     }
+  }
+
+  /** A ledger by which the transaction's sequence number was used up, or undefined if it is still free. */
+  private async ledgerPast(tx: Signed): Promise<number | undefined> {
+    const { source, sequence } = innermost(tx);
+    const accountId = Keypair.fromPublicKey(source).xdrAccountId();
+    const key = xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId }));
+    const { entries, latestLedger } = await this.call(() => this.rpc.getLedgerEntries(key));
+    const entry = entries[0]?.val;
+    return entry?.type === "account" && entry.account.seqNum >= BigInt(sequence) ? latestLedger : undefined;
   }
 
   /** Runs `once` again when the network took nothing, so nothing can happen twice. */
@@ -150,9 +174,12 @@ export class Network {
   }
 }
 
+function innermost(tx: Signed): Transaction {
+  return "innerTransaction" in tx ? tx.innerTransaction : tx;
+}
+
 function maxTime(tx: Signed): number {
-  const inner = "innerTransaction" in tx ? tx.innerTransaction : tx;
-  return Number(inner.timeBounds?.maxTime ?? 0);
+  return Number(innermost(tx).timeBounds?.maxTime ?? 0);
 }
 
 /** The most specific result code in a transaction result, such as `invokeHostFunctionTrapped`. */
