@@ -5,7 +5,7 @@ Next.js (App Router, TypeScript) in `web/`, to be hosted on Vercel. No database.
 ## Pages
 - `/` what EvenCut is, in plain words, with one main button: play the demo.
 - `/demo` the guided demo. The visitor is Ben.
-- `/new` and `/a/[contract]` real mode with the Freighter wallet: open an account, join, propose and approve payments, offer, pledge, answer, claim, withdraw. This is the first thing cut if time runs short, so build it last and keep it separate.
+- `/new` and `/a/[contract]` real mode with the Freighter wallet: open an account, join, propose and approve payments, offer, pledge, answer, claim, withdraw. It is kept separate from the demo.
 
 ## The demo story
 Nothing to install. Test dollars, clearly labelled as having no value.
@@ -17,7 +17,7 @@ Nothing to install. Test dollars, clearly labelled as having no value.
 6. A customer pays 100. Citra's 20 is set aside first and Ben gets 80.
 7. Ana tries to withdraw the 80. Show the network's real refusal. The payment comes first because an empty account would refuse her for lack of cash, not lack of access.
 
-Ben can also choose to sell, and that path must end properly too. Every finished step links to `https://stellar.expert/explorer/testnet`. The judge's part should take under 90 seconds, so prepare accounts in the background while they read.
+Ben can also choose to sell, and that path must end properly too. Every finished step links to `https://stellar.expert/explorer/testnet`. The visitor's part should take under 90 seconds, so prepare accounts in the background while they read.
 
 ## Keys and fees
 - Ben's key is made in the browser and never leaves it.

@@ -2,7 +2,9 @@
 
 EvenCut is a shared account on Stellar for two 50/50 business partners. If they fall out, one names a price for the other's half. The other must sell at that price, or buy at the same price, like two kids with a cake: one cuts, one chooses. A backer can help the partner who has less cash.
 
-**[Play the demo](LIVE_URL/demo)** · **[See a finished buyout on the explorer](https://stellar.expert/explorer/testnet/tx/{{BUYOUT_TX}})**
+**[See a finished buyout on the explorer](https://stellar.expert/explorer/testnet/tx/0c9345e1ae29473fdd4024394f41cceb2b5600712d8eac066069c3c180e00eee)**
+
+![The end of the demo: Ben owns the shop, Citra is paid 20 of a customer's 100, and the network refuses Ana's withdrawal](docs/images/demo.png)
 
 EvenCut runs on Stellar's test network only, with test money. It has not been audited, and it covers only the money in the account.
 
@@ -32,14 +34,16 @@ This "shotgun clause" is an old legal idea. Its known flaw is that it favours th
 
 **A signature could be used for the wrong price.** `sell` and `buy` name the price, so a signature made for one price cannot be used for another.
 
-Rules: [docs/CONTRACT.md](docs/CONTRACT.md). Contract code hash: `{{WASM_HASH}}`.
+Rules: [docs/CONTRACT.md](docs/CONTRACT.md). Contract code hash: `cf292430ae4b152bc8d1348954259e3ef0abce3dc9de1f98864e844958405b4b`.
 
 ## How it was tested
 
-- {{TEST_COUNT}} contract tests, including rule tests and attempts to cheat.
+- 48 contract tests, including rule tests and attempts to cheat.
 - At least 1,000,000 random actions, checked against a simple separate model after every action.
-- {{WEB_TEST_COUNT}} tests for the site.
-- Testnet runs of a [buyout](https://stellar.expert/explorer/testnet/tx/{{BUYOUT_TX}}) and a [timeout](https://stellar.expert/explorer/testnet/tx/{{TIMEOUT_TX}}).
+- 51 tests for the site.
+- 50 full demo runs on testnet for each path, with no failures. Buying took 45 seconds (median) and selling 30.
+- A security review by a separate AI model that tried to steal or freeze money. What it found was fixed, or is listed as a limit in docs/CONTRACT.md. It was not a professional audit.
+- A full [buyout](https://stellar.expert/explorer/testnet/tx/0c9345e1ae29473fdd4024394f41cceb2b5600712d8eac066069c3c180e00eee) on testnet.
 
 See [docs/TESTS.md](docs/TESTS.md) and [docs/TESTNET.md](docs/TESTNET.md).
 

@@ -3,14 +3,15 @@
 #   scripts/demo-check                       50 runs, buying with the backer
 #   scripts/demo-check --path sell           50 runs, selling
 #   scripts/demo-check --real                real mode once, with plain keys in place of Freighter
-#   scripts/demo-check --url https://...     against a deployed site
+#   scripts/demo-check --url https://...     against a deployed site (after --real too)
 # Exits with an error if any run fails. Retries the product makes are counted, not hidden.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node="node --disable-warning=ExperimentalWarning scripts/demo-check.ts"
 if [ "${1:-}" = --real ]; then
   shift
-  node="node --env-file=.env.local --disable-warning=ExperimentalWarning scripts/real-check.ts http://127.0.0.1:3100"
+  node="node --env-file=.env.local --disable-warning=ExperimentalWarning scripts/real-check.ts"
+  if [ "${1:-}" = --url ]; then DEV_DIR=web exec ./dev $node "$2"; fi
 fi
 for argument in "$@"; do
   case "$argument" in --url | --url=*) DEV_DIR=web exec ./dev $node "$@" ;; esac
